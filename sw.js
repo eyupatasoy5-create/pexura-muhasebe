@@ -1,13 +1,13 @@
-const CACHE_NAME = 'pexura-v46-3-debtor-share';
+const CACHE_NAME = 'pexura-v47';
 const ASSETS = [
   './',
   './index.html',
   './calculator.html?v=41',
-  './style.css?v=41',
+  './style.css?v=47',
   './core.js',
   './stock-math.js?v=34',
-  './app.js?v=46.3',
-  './pwa.js?v=25',
+  './app.js?v=47',
+  './pwa.js?v=27',
   './pdf-font.js',
   './manifest.json',
   './icon.svg'

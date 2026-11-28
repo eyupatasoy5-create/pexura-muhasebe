@@ -2195,3 +2195,14 @@ tbody tr:hover{background:rgba(124,140,255,.085)!important}
   accent-color:var(--primary);
 }
 @media(max-width:640px){.cari-list-filters{justify-content:flex-start;align-items:flex-start;flex-direction:column;gap:10px}}
+
+
+/* Hide profit before scripts load and include dynamically rendered table cells. */
+html:not(.show-profit) .profit-private {
+  display: none !important;
+}
+
+#profitVisibility {
+  min-height: 44px;
+  white-space: nowrap;
+}

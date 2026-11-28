@@ -20,6 +20,14 @@ async function loadErrorLogs(){
 }
 let USER = null;
 let USER_ROLE = 'personel';
+const profitVisibility = document.getElementById('profitVisibility');
+profitVisibility.onclick = () => {
+  const visible = document.documentElement.classList.toggle('show-profit');
+  profitVisibility.setAttribute('aria-pressed', String(visible));
+  profitVisibility.title = visible ? 'Kârı gizle' : 'Kârı göster';
+  document.getElementById('profitVisibilityLabel').textContent = profitVisibility.title;
+  renderStokKarti();
+};
 
 let EDIT_CARI_ID = null;
 let EDIT_URUN_ID = null;
@@ -371,11 +379,24 @@ async function register(){
   showToast("Kayıt başarılı!", "success");
 }
 async function login(){
-  const email = authEmail.value.trim();
-  const password = authPass.value.trim();
-  const { error } = await supa.auth.signInWithPassword({ email, password });
-  if(error) return showToast(error.message, "error");
-  await loadSession();
+  const button = document.getElementById('btnLogin');
+  if(button.disabled) return;
+  button.disabled = true;
+  button.textContent = 'Giriş yapılıyor…';
+  try {
+    const { data, error } = await supa.auth.signInWithPassword({
+      email: authEmail.value.trim(),
+      password: authPass.value.trim()
+    });
+    if(error) throw error;
+    authPass.value = '';
+    await loadSession(data.user);
+  } catch(error) {
+    showToast(error.message || 'Giriş tamamlanamadı.', 'error');
+  } finally {
+    button.disabled = false;
+    button.textContent = 'Giriş';
+  }
 }
 async function logout(){ await supa.auth.signOut(); location.reload(); }
 async function forgotPassword(){
@@ -485,12 +506,17 @@ async function changePassword(){
   showToast("Şifre başarıyla değiştirildi.", "success");
 }
 
-async function loadSession(){
-  const { data } = await supa.auth.getUser();
-  USER = data.user;
+async function loadSession(user){
+  if(!user){
+    const { data: cached } = await supa.auth.getSession();
+    if(!cached.session) return;
+    const { data } = await supa.auth.getUser();
+    user = data.user;
+  }
+  USER = user;
   if(USER){
-    const { data: roleData } = await supa.from('user_roles').select('role').eq('user_id', USER.id).maybeSingle();
-    USER_ROLE = roleData?.role === 'personel' ? 'personel' : 'admin';
+    const { data: roleData, error: roleError } = await supa.from('user_roles').select('role').eq('user_id', USER.id).maybeSingle();
+    USER_ROLE = !roleError && roleData?.role === 'admin' ? 'admin' : 'personel';
 
     authLoggedOut.classList.add("hide");
     authLoggedIn.classList.remove("hide");
@@ -501,7 +527,7 @@ async function loadSession(){
   }
 }
 function applyRolePermissions(){
-  const adminTabs = ['dash', 'cariler', 'faturalar', 'kasa', 'gelirgider','raporlar','gecmis','notlar'];
+  const adminTabs = ['dash', 'finans', 'cariler', 'faturalar', 'kasa', 'gelirgider','raporlar','gecmis','notlar'];
   if(USER_ROLE === 'personel'){
     adminTabs.forEach(id => {
       const btn = document.querySelector(`button[data-tab="${id}"]`);
@@ -534,7 +560,7 @@ document.getElementById('btnChangePass')?.addEventListener('click', changePasswo
 ========================================================= */
 async function fetchAll(){
   if(USER_ROLE === 'personel'){
-    await fetchUrunler();
+    await Promise.all([fetchUrunler(), fetchNotes()]);
   } else {
     await Promise.all([
       fetchCariler(),
@@ -545,21 +571,37 @@ async function fetchAll(){
       fetchFaturalar(),
       fetchStokLoglari(),
       fetchMutabakatlar(),
-      fetchSystemLogs()
+      fetchSystemLogs(),
+      fetchTumKalemler(),
+      fetchNotes()
     ]);
-    await fetchTumKalemler();
   }
-  await fetchNotes();
   fillSelects();
   generateMissingZReports();
   renderAll();
   runStartupAlerts(); // madde 12
-  void maybeAutomaticBackup();
+  PexuraCore.idle(() => void maybeAutomaticBackup());
+}
+
+async function fetchPagedRows(query) {
+  const pageSize = 500;
+  const rows = [];
+  let count;
+  do {
+    const { data, error, count: total } = await query(rows.length === 0)
+      .range(rows.length, rows.length + pageSize - 1);
+    if(error) throw error;
+    if(total !== null && total !== undefined) count = total;
+    if(!data?.length) break;
+    rows.push(...data);
+  } while(count === undefined || rows.length < count);
+  return rows;
 }
 
 async function fetchTumKalemler() {
-  const { data } = await supa.from('fatura_kalemler').select('*');
-  TUM_KALEMLER = data || [];
+  TUM_KALEMLER = await fetchPagedRows(first =>
+    supa.from('fatura_kalemler').select('*', first ? {count:'exact'} : {}).order('id')
+  );
 }
 
 async function fetchStokLoglari(){
@@ -709,7 +751,7 @@ function renderDashSatisKarListesi(curr='USD'){
   const cariById = new Map((CARILER||[]).map(c=>[c.id, c]));
 
   const satisFaturalar = (FATURALAR||[])
-    .filter(f => normalizeTip(f.tip)==='satis' && (f.para_birimi||'USD') === curr)
+    .filter(f => !f.iptal_edildi && normalizeTip(f.tip)==='satis' && (f.para_birimi||'USD') === curr)
     .slice()
     .sort((a,b)=> appDateMs(b.tarih) - appDateMs(a.tarih));
 
@@ -725,6 +767,8 @@ function renderDashSatisKarListesi(curr='USD'){
       topSatis += miktar * bf;
       topKar += (miktar * bf) - (miktar * alisSnap);
     }
+    topSatis -= toNum(f.iskonto_toplam);
+    topKar -= toNum(f.iskonto_toplam);
   }
   elTopSatis.textContent = fmt(topSatis, curr);
   elTopKar.textContent = fmt(topKar, curr);
@@ -753,6 +797,8 @@ function renderDashSatisKarListesi(curr='USD'){
         satis += miktar * bf;
         kar += (miktar * bf) - (miktar * alisSnap);
       }
+      satis -= toNum(f.iskonto_toplam);
+      kar -= toNum(f.iskonto_toplam);
 
       const cari = cariById.get(f.cari_id);
       const musteri = (cari && (cari.ad || cari.unvan || cari.isim || cari.name)) || '-';
@@ -768,13 +814,13 @@ function renderDashSatisKarListesi(curr='USD'){
           ${f.numara || '-'}<br>
           <small style="opacity:.75;">
             <a href="javascript:void(0)" onclick="event.stopPropagation(); openEkstre('${f.cari_id}')" style="color:#60a5fa; text-decoration:none;">
-              ${musteri}
+              ${escapeHtml(musteri)}
             </a>
           </small>
         </td>
         <td data-label="Satış" style="text-align:right;">${fmt(satis, curr)}</td>
-        <td data-label="Kâr" style="text-align:right; font-weight:700; color:${kar>=0?'#4ade80':'#ef4444'};">${fmt(kar, curr)}</td>
-        <td data-label="Kâr %" style="text-align:right;">${karYuzde.toFixed(2)}%</td>
+        <td class="profit-private" data-label="Kâr" style="text-align:right; font-weight:700; color:${kar>=0?'#4ade80':'#ef4444'};">${fmt(kar, curr)}</td>
+        <td class="profit-private" data-label="Kâr %" style="text-align:right;">${karYuzde.toFixed(2)}%</td>
       `;
       tbody.appendChild(tr);
     }
@@ -815,7 +861,7 @@ function calcKarZararDonemi(curr='USD', startYmd=null, endYmd=null){
   let netSatis = 0;
   let satilanMaliyet = 0;
   (FATURALAR || [])
-    .filter(f => (f.para_birimi || 'USD') === curr && inPeriod(f.tarih))
+    .filter(f => !f.iptal_edildi && ['satis', 'iade'].includes(normalizeTip(f.tip)) && (f.para_birimi || 'USD') === curr && inPeriod(f.tarih))
     .forEach(f => {
       const factor = normalizeTip(f.tip) === 'iade' ? -1 : 1;
       const kalemler = kalemByFatura.get(f.id) || [];
@@ -828,8 +874,9 @@ function calcKarZararDonemi(curr='USD', startYmd=null, endYmd=null){
           satilanMaliyet += factor * miktar * alis;
         });
       } else {
-        netSatis += factor * toNum(f.ara_toplam || f.genel_toplam);
+        netSatis += factor * toNum(f.ara_toplam ?? f.genel_toplam);
       }
+      netSatis -= factor * toNum(f.iskonto_toplam);
     });
 
   const ekGelir = (GG || [])
@@ -919,7 +966,7 @@ function getProductPerformance(curr='USD'){
   const result=new Map();
   (TUM_KALEMLER||[]).forEach(k=>{
     const f=invoiceById.get(k.fatura_id);
-    if(!f || (f.para_birimi||'USD')!==curr) return;
+    if(!f || f.iptal_edildi || !['satis', 'iade'].includes(normalizeTip(f.tip)) || (f.para_birimi||'USD')!==curr) return;
     const factor=normalizeTip(f.tip)==='iade'?-1:1;
     const id=String(k.urun_id||k.urun_ad_snapshot||k.id);
     const urun=(URUNLER||[]).find(u=>String(u.id)===String(k.urun_id));
@@ -939,7 +986,7 @@ function renderProductReports(curr='USD'){
   const profitBody=document.getElementById('dashTopProfitProducts');
   if(profitBody){
     const rows=perf.filter(x=>x.kar!==0).sort((a,b)=>b.kar-a.kar).slice(0,7);
-    profitBody.innerHTML=rows.length?rows.map(x=>`<tr><td data-label="Ürün">${escapeHtml(x.ad)}</td><td data-label="Satış">${fmt(x.satis,curr)}</td><td data-label="Kâr" style="color:${x.kar>=0?'#4ade80':'#ef4444'};font-weight:700">${fmt(x.kar,curr)}</td></tr>`).join(''):`<tr><td colspan="3" class="muted">Henüz satış verisi yok.</td></tr>`;
+    profitBody.innerHTML=rows.length?rows.map(x=>`<tr><td data-label="Ürün">${escapeHtml(x.ad)}</td><td data-label="Satış">${fmt(x.satis,curr)}</td><td class="profit-private" data-label="Kâr" style="color:${x.kar>=0?'#4ade80':'#ef4444'};font-weight:700">${fmt(x.kar,curr)}</td></tr>`).join(''):`<tr><td colspan="3" class="muted">Henüz satış verisi yok.</td></tr>`;
   }
   const sellingBody=document.getElementById('dashTopSellingProducts');
   if(sellingBody){
@@ -2396,9 +2443,9 @@ function renderUrunler(){
             <span class="count-card"><small>Fatura Satışı</small><b>${ozet.satilan}</b></span>
             <span class="count-card"><small>Fatura İadesi</small><b>${ozet.iade}</b></span>
             <span class="count-card"><small>Mevcut Stok</small><b>${ozet.mevcut}</b><em>${escapeHtml(u.birim||'')}</em></span>
-            <span class="urun-price-box alis"><small>Alış</small><b>${fmt(u.alis_fiyat, u.para_birimi)}</b></span>
+            <span class="urun-price-box alis profit-private"><small>Alış</small><b>${fmt(u.alis_fiyat, u.para_birimi)}</b></span>
             <span class="urun-price-box satis"><small>Satış</small><b>${fmt(u.satis_fiyat, u.para_birimi)}</b></span>
-            <span class="urun-price-box kar"><small>Kâr</small><b>${fmt(urunKar, u.para_birimi)}</b></span>
+            <span class="urun-price-box kar profit-private"><small>Kâr</small><b>${fmt(urunKar, u.para_birimi)}</b></span>
           </div>
           ${USER_ROLE==='admin' ? `<div class="urun-row-actions">${editBtn}${delBtn}</div>` : ''}
         </div>
@@ -2510,8 +2557,10 @@ setTimeout(initUrunListeControls, 0);
    FATURALAR (madde 2,6,10,11)
 ========================================================= */
 async function fetchFaturalar(){
-  const { data }=await supa.from("faturalar").select("*, cariler(ad,tel)").order("tarih",{ascending:false});
-  FATURALAR=(data||[]).sort(compareByNewest);
+  const rows = await fetchPagedRows(first =>
+    supa.from('faturalar').select('*, cariler(ad,tel)', first ? {count:'exact'} : {}).order('id')
+  );
+  FATURALAR = rows.sort(compareByNewest);
 }
 
 // Otomatik fatura numarası (madde 6)
@@ -2571,10 +2620,10 @@ function renderKalemler(){
     tr.innerHTML=`
       <td data-label="Ürün">${s.urun_ad}</td>
       <td data-label="Miktar">${s.miktar}</td>
-      <td data-label="Alış">${fmt(s.alis_snapshot, fPara.value)}</td>
+      <td class="profit-private" data-label="Alış">${fmt(s.alis_snapshot, fPara.value)}</td>
       <td data-label="Satış">${fmt(s.birim_fiyat, fPara.value)}</td>
       <td data-label="Tutar">${fmt(s.satir_tutar, fPara.value)}</td>
-      <td data-label="Kâr"><span style="color:${kar>=0?'#4ade80':'#fca5a5'}; font-weight:700;">${fmt(kar, fPara.value)}</span></td>
+      <td class="profit-private" data-label="Kâr"><span style="color:${kar>=0?'#4ade80':'#fca5a5'}; font-weight:700;">${fmt(kar, fPara.value)}</span></td>
       <td data-label="İşlem"><button class="danger" data-i="${i}">X</button></td>`;
     kalemListe.appendChild(tr);
   });
@@ -3273,7 +3322,7 @@ function renderStokKarti(){
   const rows=(STOK_LOGS||[]).filter(x=>String(x.urun_id)===String(productId)).sort(compareByNewest);
   const incoming=rows.filter(x=>toNum(x.miktar_degisim)>0).reduce((a,x)=>a+toNum(x.miktar_degisim),0),outgoing=Math.abs(rows.filter(x=>toNum(x.miktar_degisim)<0).reduce((a,x)=>a+toNum(x.miktar_degisim),0));
   const netProfit=getUrunFaturaKari(productId);
-  if(summary)summary.textContent=`Mevcut stok: ${toNum(product?.stok_miktar)} | Kayıtlı giriş: ${incoming} | Kayıtlı çıkış: ${outgoing} | Net fatura kârı: ${fmt(netProfit,product?.para_birimi||'USD')} | ${rows.length} hareket`;
+  if(summary)summary.textContent=`Mevcut stok: ${toNum(product?.stok_miktar)} | Kayıtlı giriş: ${incoming} | Kayıtlı çıkış: ${outgoing}${document.documentElement.classList.contains('show-profit') ? ' | Net fatura kârı: ' + fmt(netProfit, product?.para_birimi || 'USD') : ''} | ${rows.length} hareket`;
   body.innerHTML=rows.length?rows.map(x=>'<tr><td>'+formatTRDateTime(x.tarih)+'</td><td><span class="tag">'+escapeHtml(x.tur||'-')+'</span></td><td style="font-weight:700;color:'+(toNum(x.miktar_degisim)>=0?'#4ade80':'#f87171')+'">'+(toNum(x.miktar_degisim)>=0?'+':'')+toNum(x.miktar_degisim)+'</td><td>'+((x.stok_sonrasi!=null)?toNum(x.stok_sonrasi):'-')+'</td><td>'+escapeHtml(x.aciklama||'-')+'</td></tr>').join(''):'<tr><td colspan="5" class="muted">Bu ürün için hareket bulunamadı.</td></tr>';
   applyResponsiveTableLabels();
 }
@@ -3467,7 +3516,6 @@ function fillSelects(){
 
 function renderAll(){
   initUrunListeControls();
-  renderDash();
   renderPdfHistory();
   const activeTab = document.querySelector('.navbtn.active')?.dataset.tab || 'dash';
   renderTab(activeTab);
@@ -3480,8 +3528,7 @@ function renderTab(tab){
   if(tab === 'faturalar') renderFaturalar();
   if(tab === 'kasa'){ renderHesaplar(); renderHareketler(); renderMutabakatlar(); }
   if(tab === 'gelirgider') renderGG();
-  if(tab === 'finans') renderDash();
-  if(tab === 'raporlar') renderDash();
+  if(['dash', 'finans', 'raporlar'].includes(tab)) renderDash();
   if(tab === 'gecmis' && window.renderHistory) window.renderHistory();
   if(tab === 'notlar'){ renderNotes(); renderZReports(); renderLatestZReport(); renderCalculationAudit(); }
 }
@@ -4157,11 +4204,11 @@ function renderCpSepet(){
 
     body.innerHTML += `
       <tr>
-        <td>${s.urun_ad}<br><small style="color:${s.tip==='iade'?'#f59e0b':'#94a3b8'}">${s.tip==='iade'?'İade':'Satış'}</small></td>
+        <td>${escapeHtml(s.urun_ad)}<br><small style="color:${s.tip==='iade'?'#f59e0b':'#94a3b8'}">${s.tip==='iade'?'İade':'Satış'}</small></td>
         <td>${s.miktar}</td>
         <td>${fmt(s.birim_fiyat, s.para_birimi)}</td>
         <td>${fmt(s.satir_tutar, s.para_birimi)}</td>
-        <td><span style="color:${kar>=0?'#4ade80':'#fca5a5'}; font-weight:700;">${fmt(kar, s.para_birimi)}</span></td>
+        <td class="profit-private"><span style="color:${kar>=0?'#4ade80':'#fca5a5'}; font-weight:700;">${fmt(kar, s.para_birimi)}</span></td>
         <td><button class="danger" onclick="cpSepetSil(${i})">X</button></td>
       </tr>`;
   });
@@ -5116,7 +5163,7 @@ function runStartupAlerts(){
 }
 
 // START
-loadSession();
+loadSession().catch(error => showToast(error.message || 'Veri yüklenemedi.', 'error'));
 
 // UI events
 document.getElementById('showPasifCariler')?.addEventListener('change', ()=>{
