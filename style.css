@@ -2206,3 +2206,28 @@ html:not(.show-profit) .profit-private {
   min-height: 44px;
   white-space: nowrap;
 }
+
+
+.profit-eye {
+  display: inline-grid;
+  place-items: center;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0 5px;
+  margin-inline: 3px;
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1;
+  vertical-align: middle;
+}
+
+.profit-eye[aria-pressed="true"] {
+  border-color: currentColor;
+}
+
+@media (pointer: coarse) {
+  .profit-eye {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

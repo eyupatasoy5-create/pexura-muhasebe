@@ -20,14 +20,21 @@ async function loadErrorLogs(){
 }
 let USER = null;
 let USER_ROLE = 'personel';
-const profitVisibility = document.getElementById('profitVisibility');
-profitVisibility.onclick = () => {
+function isProfitVisible() {
+  return document.documentElement.classList.contains('show-profit');
+}
+
+document.addEventListener('click', event => {
+  if(!event.target.closest('[data-profit-toggle]')) return;
   const visible = document.documentElement.classList.toggle('show-profit');
-  profitVisibility.setAttribute('aria-pressed', String(visible));
-  profitVisibility.title = visible ? 'Kârı gizle' : 'Kârı göster';
-  document.getElementById('profitVisibilityLabel').textContent = profitVisibility.title;
-  renderStokKarti();
-};
+  const label = visible ? 'Kârı gizle' : 'Kârı göster';
+  document.querySelectorAll('[data-profit-toggle]').forEach(button => {
+    button.setAttribute('aria-pressed', String(visible));
+    button.setAttribute('aria-label', label);
+    button.title = label;
+  });
+  document.getElementById('profitVisibilityLabel').textContent = label;
+});
 
 let EDIT_CARI_ID = null;
 let EDIT_URUN_ID = null;
@@ -2445,7 +2452,7 @@ function renderUrunler(){
             <span class="count-card"><small>Mevcut Stok</small><b>${ozet.mevcut}</b><em>${escapeHtml(u.birim||'')}</em></span>
             <span class="urun-price-box alis profit-private"><small>Alış</small><b>${fmt(u.alis_fiyat, u.para_birimi)}</b></span>
             <span class="urun-price-box satis"><small>Satış</small><b>${fmt(u.satis_fiyat, u.para_birimi)}</b></span>
-            <span class="urun-price-box kar profit-private"><small>Kâr</small><b>${fmt(urunKar, u.para_birimi)}</b></span>
+            <span class="urun-price-box kar"><small>Kâr <button class="profit-eye" type="button" data-profit-toggle aria-pressed="${isProfitVisible()}" aria-label="${isProfitVisible() ? 'Kârı gizle' : 'Kârı göster'}" title="${isProfitVisible() ? 'Kârı gizle' : 'Kârı göster'}"><span aria-hidden="true">👁</span></button></small><b class="profit-private">${fmt(urunKar, u.para_birimi)}</b></span>
           </div>
           ${USER_ROLE==='admin' ? `<div class="urun-row-actions">${editBtn}${delBtn}</div>` : ''}
         </div>
@@ -3317,12 +3324,14 @@ function renderStokHareketleri(){
 function renderStokKarti(){
   const productId=document.getElementById('stokKartUrun')?.value,body=document.getElementById('stokKartListe'),summary=document.getElementById('stokKartOzet');
   if(!body)return;
+  const profitValue = document.getElementById('stokKartNetKar');
+  profitValue.textContent = '—';
   if(!productId){body.innerHTML='<tr><td colspan="5" class="muted">Ürün seçin.</td></tr>';if(summary)summary.textContent='';return;}
   const product=URUNLER.find(u=>String(u.id)===String(productId));
   const rows=(STOK_LOGS||[]).filter(x=>String(x.urun_id)===String(productId)).sort(compareByNewest);
   const incoming=rows.filter(x=>toNum(x.miktar_degisim)>0).reduce((a,x)=>a+toNum(x.miktar_degisim),0),outgoing=Math.abs(rows.filter(x=>toNum(x.miktar_degisim)<0).reduce((a,x)=>a+toNum(x.miktar_degisim),0));
-  const netProfit=getUrunFaturaKari(productId);
-  if(summary)summary.textContent=`Mevcut stok: ${toNum(product?.stok_miktar)} | Kayıtlı giriş: ${incoming} | Kayıtlı çıkış: ${outgoing}${document.documentElement.classList.contains('show-profit') ? ' | Net fatura kârı: ' + fmt(netProfit, product?.para_birimi || 'USD') : ''} | ${rows.length} hareket`;
+  profitValue.textContent = fmt(getUrunFaturaKari(productId), product?.para_birimi || 'USD');
+  if(summary)summary.textContent=`Mevcut stok: ${toNum(product?.stok_miktar)} | Kayıtlı giriş: ${incoming} | Kayıtlı çıkış: ${outgoing} | ${rows.length} hareket`;
   body.innerHTML=rows.length?rows.map(x=>'<tr><td>'+formatTRDateTime(x.tarih)+'</td><td><span class="tag">'+escapeHtml(x.tur||'-')+'</span></td><td style="font-weight:700;color:'+(toNum(x.miktar_degisim)>=0?'#4ade80':'#f87171')+'">'+(toNum(x.miktar_degisim)>=0?'+':'')+toNum(x.miktar_degisim)+'</td><td>'+((x.stok_sonrasi!=null)?toNum(x.stok_sonrasi):'-')+'</td><td>'+escapeHtml(x.aciklama||'-')+'</td></tr>').join(''):'<tr><td colspan="5" class="muted">Bu ürün için hareket bulunamadı.</td></tr>';
   applyResponsiveTableLabels();
 }
