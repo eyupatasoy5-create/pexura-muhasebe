@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PEXURA Tech">
 
-  <link rel="stylesheet" href="style.css?v=47.1">
+  <link rel="stylesheet" href="style.css?v=47.3">
   
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
@@ -57,7 +57,6 @@
   <div class="header-right">
       <span id="connectionBadge" class="connection-badge" aria-live="polite">Çevrimiçi</span>
       <input type="file" id="importFile" accept=".json" style="display:none" />
-      <button id="profitVisibility" data-profit-toggle type="button" aria-pressed="false" title="Kârı göster"><span aria-hidden="true">👁</span> <span id="profitVisibilityLabel">Kârı göster</span></button>
       <div class="action-group">
           <button id="restoreBtn" class="group-btn warning">📂 Yükle</button>
           <button id="backupBtn" class="group-btn success">💾 Yedek Al</button>
@@ -196,26 +195,26 @@
           <div class="dash-kv">
             <div class="kv"><span>Net Ürün Satışı</span><strong id="dashBuAySatis">0</strong></div>
             <div class="kv"><span>Satılan Ürün Maliyeti</span><strong class="profit-private" id="dashBuAyMaliyet">0</strong></div>
-            <div class="kv"><span>Ürünlerden Brüt Kâr <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button></span><strong class="profit-private" id="dashBuAyBrutKar">0</strong></div>
+            <div class="kv"><span>Ürünlerden Brüt Kâr</span><strong class="profit-private" id="dashBuAyBrutKar">0</strong></div>
             <div class="kv"><span>Diğer Gelir</span><strong id="dashBuAyGelir">0</strong></div>
             <div class="kv"><span>Gider</span><strong id="dashBuAyGider">0</strong></div>
-            <div class="kv"><span>Ayın Net Kâr/Zararı <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button></span><strong class="profit-private" id="dashBuAyNetKar">0</strong></div>
+            <div class="kv"><span>Ayın Net Kâr/Zararı</span><strong class="profit-private" id="dashBuAyNetKar">0</strong></div>
           </div>
           <div class="muted" style="margin-top:8px;">Satış ve iadeler ürün kalemlerinden hesaplanır. Gider ve diğer gelir ayrı gösterilir.</div>
         </div>
 
         <div class="card" style="grid-column: span 12;">
-          <h2>Başlangıçtan Bugüne Genel Kâr / Zarar <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button></h2>
+          <h2>Başlangıçtan Bugüne Genel Kâr / Zarar</h2>
           <div class="dash-kv">
             <div class="kv"><span>Net Ürün Satışı</span><strong id="dashGenelNetSatis">0</strong></div>
             <div class="kv"><span>Satılan Ürün Maliyeti</span><strong class="profit-private" id="dashGenelMaliyet">0</strong></div>
-            <div class="kv"><span>Ürünlerden Brüt Kâr <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button></span><strong class="profit-private" id="dashGenelSatisKar">0</strong></div>
+            <div class="kv"><span>Ürünlerden Brüt Kâr</span><strong class="profit-private" id="dashGenelSatisKar">0</strong></div>
             <div class="kv"><span>Diğer Gelir</span><strong id="dashGenelGelir">0</strong></div>
             <div class="kv"><span>Toplam Gider</span><strong id="dashGenelGider">0</strong></div>
             <div class="kv"><span>Toplam Tahsilat</span><strong id="dashGenelTahsilat">0</strong></div>
             <div class="kv"><span>Toplam Ödeme</span><strong id="dashGenelOdeme">0</strong></div>
             <div class="kv"><span>Stoktaki Ürünlerin Maliyeti</span><strong class="profit-private" id="dashGenelStokMaliyet">0</strong></div>
-            <div class="kv result-kv"><span>NET SONUÇ <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button></span><strong class="profit-private" id="dashGenelNet">0</strong></div>
+            <div class="kv result-kv"><span>NET SONUÇ</span><strong class="profit-private" id="dashGenelNet">0</strong></div>
           </div>
 
           <div class="muted" style="margin-top:8px;">Net sonuç = ürünlerden brüt kâr + diğer gelir − gider. Tahsilat/ödeme nakit hareketidir; stok maliyeti ise varlıktır ve net kâra ikinci kez eklenmez.</div>
@@ -223,26 +222,26 @@
 
         <div class="card report-card" style="grid-column: span 12;">
           <div class="report-card-head">
-            <div><h2>Aylık Kâr Eğilimi <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button></h2><div class="muted">Son 6 ay ve önceki ay karşılaştırması</div></div>
+            <div><h2>Aylık Kâr Eğilimi</h2><div class="muted">Son 6 ay ve önceki ay karşılaştırması</div></div>
             <div id="dashMonthCompare" class="comparison-pill profit-private">—</div>
           </div>
-          <div id="dashProfitChart" class="profit-chart profit-private" role="img" aria-label="Son altı ay net kâr grafiği"></div>
+          <div id="dashProfitChart" class="range-report-grid" aria-label="Son altı ay net kârı"></div>
         </div>
 
         <div class="card report-card" style="grid-column: span 12;">
-          <div class="report-card-head"><div><h2>Tarih Aralığı Kâr / Zarar <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button></h2><div class="muted">Seçtiğiniz dönemin sonucunu hesaplayın</div></div></div>
-          <div class="date-report-controls profit-private">
+          <div class="report-card-head"><div><h2>Tarih Aralığı Kâr / Zarar</h2><div class="muted">Seçtiğiniz dönemin sonucunu hesaplayın</div></div></div>
+          <div class="date-report-controls">
             <label>Başlangıç<input id="profitRangeStart" type="date"></label>
             <label>Bitiş<input id="profitRangeEnd" type="date"></label>
             <button type="button" class="primary" onclick="renderCustomProfitReport()">Hesapla</button>
           </div>
-          <div id="customProfitResult" class="range-report-grid profit-private"></div>
+          <div id="customProfitResult" class="range-report-grid"></div>
         </div>
 
         <div class="card report-card" style="grid-column: span 6;">
-          <h2>En Çok Kazandıran Ürünler <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button></h2>
-          <table class="responsive-table professional-table profit-private">
-            <thead><tr><th>Ürün</th><th>Satış</th><th class="profit-private">Kâr</th></tr></thead>
+          <h2>En Çok Kazandıran Ürünler</h2>
+          <table class="responsive-table professional-table">
+            <thead><tr><th>Ürün</th><th>Satış</th><th>Kâr</th></tr></thead>
             <tbody id="dashTopProfitProducts"></tbody>
           </table>
         </div>
@@ -291,7 +290,7 @@
 
         <!-- Yeni: Satış & Kâr İşlem Listesi (Fatura Bazlı) -->
         <div class="card" style="grid-column: span 12;">
-          <h2>Satış & Kâr (Fatura Bazlı) <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button></h2>
+          <h2>Satış & Kâr (Fatura Bazlı)</h2>
           <div id="dashSatisKarScroll" class="table-scroll-compact">
             <table class="responsive-table">
               <thead>
@@ -299,8 +298,8 @@
                   <th>Tarih</th>
                   <th>Fatura No<br><small style="opacity:.7; font-weight:400;">Müşteri</small></th>
                   <th style="text-align:right;">Satış</th>
-                  <th class="profit-private" style="text-align:right;">Kâr</th>
-                  <th class="profit-private" style="text-align:right;">Kâr %</th>
+                  <th style="text-align:right;">Kâr</th>
+                  <th style="text-align:right;">Kâr %</th>
                 </tr>
               </thead>
               <tbody id="dashSatisKarListe"></tbody>
@@ -473,7 +472,7 @@
             <div>İskonto: <strong id="fIskontoToplam">0</strong></div>
             <h3 style="text-align:right; font-size:20px; margin:6px 0;">Genel Toplam: <span id="fGenel">0</span></h3>
           </div>
-          <div style="text-align:right; font-size:14px; color:#94a3b8; margin-bottom:12px;">Toplam Kâr <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button> <span class="profit-private" id="fKar" style="color:#4ade80; font-weight:700;">0</span></div>
+          <div style="text-align:right; font-size:14px; color:#94a3b8; margin-bottom:12px;">Toplam Kâr <span class="profit-private" id="fKar" style="color:#4ade80; font-weight:700;">0</span></div>
           <button class="success" style="width:100%" id="fKaydetBtn">FATURAYI ONAYLA</button>
 
           <!-- PDF geçmişi -->
@@ -486,7 +485,7 @@
         <div class="card" style="grid-column: span 7;">
           <h2>Kalemler</h2>
           <table class="responsive-table">
-            <thead><tr><th>Ürün</th><th>Miktar</th><th class="profit-private">Alış</th><th>Satış</th><th>Tutar</th><th class="profit-private">Kâr</th><th></th></tr></thead>
+            <thead><tr><th>Ürün</th><th>Miktar</th><th>Alış</th><th>Satış</th><th>Tutar</th><th>Kâr</th><th></th></tr></thead>
             <tbody id="kalemListe"></tbody>
           </table>
           <br>
@@ -661,7 +660,7 @@
             <div class="stock-advanced-body">
               <select id="stokKartUrun"><option value="">Ürün seçin</option></select>
               <div id="stokKartOzet" class="filter-summary"></div>
-              <div class="stock-profit-line">Net fatura kârı <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button> <strong class="profit-private" id="stokKartNetKar">—</strong></div>
+              <div class="stock-profit-line">Net fatura kârı <strong class="profit-private" id="stokKartNetKar">—</strong></div>
               <div class="table-scroll"><table class="responsive-table"><thead><tr><th>Tarih</th><th>İşlem</th><th>Değişim</th><th>İşlem Sonrası</th><th>Açıklama</th></tr></thead><tbody id="stokKartListe"></tbody></table></div>
             </div>
           </details>
@@ -1074,7 +1073,7 @@
         </div>
 
         <table class="mini-table" style="margin-top:12px;">
-          <thead><tr><th>Ürün</th><th>Adet</th><th>Fiyat</th><th>Tutar</th><th class="profit-private">Kâr</th><th></th></tr></thead>
+          <thead><tr><th>Ürün</th><th>Adet</th><th>Fiyat</th><th>Tutar</th><th>Kâr</th><th></th></tr></thead>
           <tbody id="cpSepetBody"></tbody>
         </table>
 
@@ -1083,7 +1082,7 @@
           <b id="cpSepetToplam">0.00</b>
         </div>
         <div class="total-line">
-          <span>Toplam Kâr <button class="profit-eye" type="button" data-profit-toggle aria-pressed="false" aria-label="Kârı göster" title="Kârı göster"><span aria-hidden="true">👁</span></button></span>
+          <span>Toplam Kâr</span>
           <b class="profit-private" id="cpKarToplam">0.00</b>
         </div>
 
@@ -1156,7 +1155,7 @@
 <script src="stock-math.js?v=34"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="pdf-font.js"></script>
-<script src="app.js?v=47.1"></script>
+<script src="app.js?v=47.3"></script>
 <script src="pwa.js?v=27"></script>
 
 </body>

@@ -20,21 +20,56 @@ async function loadErrorLogs(){
 }
 let USER = null;
 let USER_ROLE = 'personel';
-function isProfitVisible() {
-  return document.documentElement.classList.contains('show-profit');
+const PROFIT_VISIBILITY_KEY = 'pexura_profit_fields_v1';
+const revealedProfit = new Set(PexuraCore.readLocalJson(PROFIT_VISIBILITY_KEY, []) || []);
+
+function profitEye(key, label) {
+  const shown = revealedProfit.has(key);
+  const action = (shown ? 'Gizle: ' : 'Göster: ') + label;
+  return `<button class="profit-eye" type="button" data-profit-field="${escapeHtml(key)}"
+    data-profit-label="${escapeHtml(label)}" aria-pressed="${shown}"
+    aria-label="${escapeHtml(action)}" title="${escapeHtml(action)}"><span aria-hidden="true">👁</span></button>`;
 }
 
-document.addEventListener('click', event => {
-  if(!event.target.closest('[data-profit-toggle]')) return;
-  const visible = document.documentElement.classList.toggle('show-profit');
-  const label = visible ? 'Kârı gizle' : 'Kârı göster';
-  document.querySelectorAll('[data-profit-toggle]').forEach(button => {
-    button.setAttribute('aria-pressed', String(visible));
-    button.setAttribute('aria-label', label);
-    button.title = label;
-  });
-  document.getElementById('profitVisibilityLabel').textContent = label;
+function privateNumber(key, label, value) {
+  const shown = revealedProfit.has(key) ? ' profit-revealed' : '';
+  return `<span class="profit-private${shown}">${escapeHtml(value)}</span> ${profitEye(key, label)}`;
+}
+
+document.querySelectorAll('.profit-private[id]').forEach(value => {
+  const key = value.id;
+  const label = value.previousElementSibling?.textContent.trim() || 'Kâr tutarı';
+  value.classList.toggle('profit-revealed', revealedProfit.has(key));
+  if(value.matches('th')) {
+    const amount = document.createElement('span');
+    amount.id = key;
+    amount.className = value.className;
+    amount.textContent = value.textContent;
+    value.removeAttribute('id');
+    value.classList.remove('profit-private', 'profit-revealed');
+    value.replaceChildren(amount);
+    amount.insertAdjacentHTML('afterend', profitEye(key, label));
+  } else {
+    value.insertAdjacentHTML('afterend', profitEye(key, label));
+  }
 });
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-profit-field]');
+  if(!button) return;
+  event.stopPropagation();
+  const value = button.previousElementSibling;
+  const key = button.dataset.profitField;
+  const shown = value.classList.toggle('profit-revealed');
+  if(shown) revealedProfit.add(key);
+  else revealedProfit.delete(key);
+  PexuraCore.writeLocalJson(PROFIT_VISIBILITY_KEY, [...revealedProfit]);
+  const action = (shown ? 'Gizle: ' : 'Göster: ') + button.dataset.profitLabel;
+  button.setAttribute('aria-pressed', String(shown));
+  button.setAttribute('aria-label', action);
+  button.title = action;
+}, true);
+
 
 let EDIT_CARI_ID = null;
 let EDIT_URUN_ID = null;
@@ -826,8 +861,8 @@ function renderDashSatisKarListesi(curr='USD'){
           </small>
         </td>
         <td data-label="Satış" style="text-align:right;">${fmt(satis, curr)}</td>
-        <td class="profit-private" data-label="Kâr" style="text-align:right; font-weight:700; color:${kar>=0?'#4ade80':'#ef4444'};">${fmt(kar, curr)}</td>
-        <td class="profit-private" data-label="Kâr %" style="text-align:right;">${karYuzde.toFixed(2)}%</td>
+        <td data-label="Kâr" style="text-align:right; font-weight:700; color:${kar>=0?'#4ade80':'#ef4444'};">${privateNumber("invoice-profit:" + f.id, "Fatura kârı", fmt(kar, curr))}</td>
+        <td data-label="Kâr %" style="text-align:right;">${privateNumber("invoice-margin:" + f.id, "Fatura kâr oranı", karYuzde.toFixed(2) + "%")}</td>
       `;
       tbody.appendChild(tr);
     }
@@ -944,26 +979,15 @@ function renderMonthlyProfitChart(curr='USD'){
     months.push({ ...b, value: calcKarZararDonemi(curr,b.start,b.end).net });
   }
   const values = months.map(x=>x.value);
-  const maxAbs = Math.max(1,...values.map(Math.abs));
-  const width=840, height=250, left=48, right=18, top=28, bottom=42;
-  const plotW=width-left-right, plotH=height-top-bottom, zeroY=top+plotH/2;
-  const step=plotW/months.length, barW=Math.min(66,step*.56);
-  const grid = [0,.5,1].map(frac=>{
-    const dy=frac*plotH/2;
-    return `<line class="chart-grid" x1="${left}" x2="${width-right}" y1="${zeroY-dy}" y2="${zeroY-dy}"/><line class="chart-grid" x1="${left}" x2="${width-right}" y1="${zeroY+dy}" y2="${zeroY+dy}"/>`;
-  }).join('');
-  const bars=months.map((m,i)=>{
-    const x=left+i*step+(step-barW)/2;
-    const h=Math.abs(m.value)/maxAbs*(plotH/2-8);
-    const y=m.value>=0?zeroY-h:zeroY;
-    return `<g><rect class="${m.value>=0?'chart-bar-positive':'chart-bar-negative'}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(h,1).toFixed(1)}" rx="5"><title>${m.label}: ${fmt(m.value,curr)}</title></rect><text class="chart-value" text-anchor="middle" x="${(x+barW/2).toFixed(1)}" y="${(m.value>=0?Math.max(top+11,y-7):Math.min(height-bottom-4,y+h+15)).toFixed(1)}">${Number(m.value).toLocaleString('tr-TR',{maximumFractionDigits:0})}</text><text class="chart-axis-label" text-anchor="middle" x="${(x+barW/2).toFixed(1)}" y="${height-15}">${m.label}</text></g>`;
-  }).join('');
-  box.innerHTML=`<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Son altı aylık net kâr grafiği"><title>Son altı aylık net kâr</title>${grid}<line class="chart-grid" x1="${left}" x2="${width-right}" y1="${zeroY}" y2="${zeroY}"/>${bars}</svg>`;
+  box.innerHTML = months.map(month => `<div class="range-report-item">
+    <span>${escapeHtml(month.label)}</span><strong>${privateNumber('month:' + month.start, month.label + ' net kârı', fmt(month.value, curr))}</strong>
+  </div>`).join('');
   const current=values.at(-1)||0, previous=values.at(-2)||0;
   if(compare){
     const diff=current-previous;
     const pct=Math.abs(previous)>0 ? (diff/Math.abs(previous))*100 : null;
-    compare.className=`comparison-pill ${diff>0?'up':diff<0?'down':''}`;
+    compare.classList.toggle('up', diff > 0);
+    compare.classList.toggle('down', diff < 0);
     compare.textContent=pct===null ? `Önceki aya göre ${fmt(diff,curr)}` : `Önceki aya göre ${diff>=0?'+':''}${pct.toFixed(1)}%`;
   }
 }
@@ -993,7 +1017,7 @@ function renderProductReports(curr='USD'){
   const profitBody=document.getElementById('dashTopProfitProducts');
   if(profitBody){
     const rows=perf.filter(x=>x.kar!==0).sort((a,b)=>b.kar-a.kar).slice(0,7);
-    profitBody.innerHTML=rows.length?rows.map(x=>`<tr><td data-label="Ürün">${escapeHtml(x.ad)}</td><td data-label="Satış">${fmt(x.satis,curr)}</td><td class="profit-private" data-label="Kâr" style="color:${x.kar>=0?'#4ade80':'#ef4444'};font-weight:700">${fmt(x.kar,curr)}</td></tr>`).join(''):`<tr><td colspan="3" class="muted">Henüz satış verisi yok.</td></tr>`;
+    profitBody.innerHTML=rows.length?rows.map(x=>`<tr><td data-label="Ürün">${escapeHtml(x.ad)}</td><td data-label="Satış">${fmt(x.satis,curr)}</td><td data-label="Kâr" style="color:${x.kar>=0?'#4ade80':'#ef4444'};font-weight:700">${privateNumber("report-product:" + x.id, "Ürün raporu kârı", fmt(x.kar,curr))}</td></tr>`).join(''):`<tr><td colspan="3" class="muted">Henüz satış verisi yok.</td></tr>`;
   }
   const sellingBody=document.getElementById('dashTopSellingProducts');
   if(sellingBody){
@@ -1024,7 +1048,7 @@ window.renderCustomProfitReport=()=>{
   const curr=document.getElementById('dashCurrencySelect')?.value||'USD';
   const d=calcKarZararDonemi(curr,start,ymd(endDate));
   const items=[['Net satış',d.netSatis],['Satılan maliyet',d.satilanMaliyet],['Brüt kâr',d.brutKar],['Diğer gelir',d.ekGelir],['Gider',d.toplamGider],['Tahsilat',d.tahsilat],['Ödeme',d.odeme],['Net sonuç',d.net]];
-  box.innerHTML=items.map(([label,value])=>`<div class="range-report-item"><span>${label}</span><strong style="color:${label==='Net sonuç'?(value>=0?'#4ade80':'#ef4444'):'#e2e8f0'}">${fmt(value,curr)}</strong></div>`).join('');
+  box.innerHTML=items.map(([label,value])=>`<div class="range-report-item"><span>${label}</span><strong style="color:${label==='Net sonuç'?(value>=0?'#4ade80':'#ef4444'):'#e2e8f0'}">${["Satılan maliyet","Brüt kâr","Net sonuç"].includes(label) ? privateNumber("period:" + label, label, fmt(value,curr)) : fmt(value,curr)}</strong></div>`).join('');
 };
 
 
@@ -2450,9 +2474,9 @@ function renderUrunler(){
             <span class="count-card"><small>Fatura Satışı</small><b>${ozet.satilan}</b></span>
             <span class="count-card"><small>Fatura İadesi</small><b>${ozet.iade}</b></span>
             <span class="count-card"><small>Mevcut Stok</small><b>${ozet.mevcut}</b><em>${escapeHtml(u.birim||'')}</em></span>
-            <span class="urun-price-box alis profit-private"><small>Alış</small><b>${fmt(u.alis_fiyat, u.para_birimi)}</b></span>
+            <span class="urun-price-box alis"><small>Alış</small><b>${privateNumber("product-cost:" + u.id, "Ürün alış fiyatı", fmt(u.alis_fiyat, u.para_birimi))}</b></span>
             <span class="urun-price-box satis"><small>Satış</small><b>${fmt(u.satis_fiyat, u.para_birimi)}</b></span>
-            <span class="urun-price-box kar"><small>Kâr <button class="profit-eye" type="button" data-profit-toggle aria-pressed="${isProfitVisible()}" aria-label="${isProfitVisible() ? 'Kârı gizle' : 'Kârı göster'}" title="${isProfitVisible() ? 'Kârı gizle' : 'Kârı göster'}"><span aria-hidden="true">👁</span></button></small><b class="profit-private">${fmt(urunKar, u.para_birimi)}</b></span>
+            <span class="urun-price-box kar"><small>Kâr</small><b>${privateNumber("product-profit:" + u.id, "Ürün kârı", fmt(urunKar, u.para_birimi))}</b></span>
           </div>
           ${USER_ROLE==='admin' ? `<div class="urun-row-actions">${editBtn}${delBtn}</div>` : ''}
         </div>
@@ -2627,10 +2651,10 @@ function renderKalemler(){
     tr.innerHTML=`
       <td data-label="Ürün">${s.urun_ad}</td>
       <td data-label="Miktar">${s.miktar}</td>
-      <td class="profit-private" data-label="Alış">${fmt(s.alis_snapshot, fPara.value)}</td>
+      <td data-label="Alış">${privateNumber("draft-cost:" + s.urun_id + ":" + i, "Kalem alış fiyatı", fmt(s.alis_snapshot, fPara.value))}</td>
       <td data-label="Satış">${fmt(s.birim_fiyat, fPara.value)}</td>
       <td data-label="Tutar">${fmt(s.satir_tutar, fPara.value)}</td>
-      <td class="profit-private" data-label="Kâr"><span style="color:${kar>=0?'#4ade80':'#fca5a5'}; font-weight:700;">${fmt(kar, fPara.value)}</span></td>
+      <td data-label="Kâr"><span style="color:${kar>=0?'#4ade80':'#fca5a5'}; font-weight:700;">${privateNumber("draft-profit:" + s.urun_id + ":" + i, "Kalem kârı", fmt(kar, fPara.value))}</span></td>
       <td data-label="İşlem"><button class="danger" data-i="${i}">X</button></td>`;
     kalemListe.appendChild(tr);
   });
@@ -4217,7 +4241,7 @@ function renderCpSepet(){
         <td>${s.miktar}</td>
         <td>${fmt(s.birim_fiyat, s.para_birimi)}</td>
         <td>${fmt(s.satir_tutar, s.para_birimi)}</td>
-        <td class="profit-private"><span style="color:${kar>=0?'#4ade80':'#fca5a5'}; font-weight:700;">${fmt(kar, s.para_birimi)}</span></td>
+        <td><span style="color:${kar>=0?'#4ade80':'#fca5a5'}; font-weight:700;">${privateNumber("cart-profit:" + s.urun_id + ":" + i, "Sepet kalemi kârı", fmt(kar, s.para_birimi))}</span></td>
         <td><button class="danger" onclick="cpSepetSil(${i})">X</button></td>
       </tr>`;
   });

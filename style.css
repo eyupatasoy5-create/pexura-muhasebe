@@ -2198,14 +2198,10 @@ tbody tr:hover{background:rgba(124,140,255,.085)!important}
 
 
 /* Hide profit before scripts load and include dynamically rendered table cells. */
-html:not(.show-profit) .profit-private {
+.profit-private:not(.profit-revealed) {
   display: none !important;
 }
 
-#profitVisibility {
-  min-height: 44px;
-  white-space: nowrap;
-}
 
 
 .profit-eye {
