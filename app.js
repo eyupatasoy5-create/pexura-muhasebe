@@ -3905,13 +3905,17 @@ function setupMobileShell(){
   if(savedViewMode === 'mobile') document.body.classList.add('force-mobile');
   if(savedViewMode === 'pc') document.body.classList.add('force-desktop');
 
+  const navigationIcons = {
+    hesaplayici: '⊞', dash: '▦', finans: '◫', faturalar: '▤',
+    cariler: '◎', urunler: '◇', kasa: '₺', gelirgider: '↕',
+    raporlar: '▥', gecmis: '◷', notlar: '≡'
+  };
   document.querySelectorAll(".navbtn").forEach(btn => {
     if(btn.querySelector('.nav-ico')) return;
     const raw = btn.textContent.trim();
-    const parts = raw.split(/\s+/);
-    const icon = parts.shift() || '';
-    const label = parts.join(' ') || raw;
-    btn.innerHTML = `<span class="nav-ico">${icon}</span><span class="nav-lbl">${label}</span>`;
+    const label = raw.replace(/^[^\p{L}\p{N}]+\s*/u, '');
+    const icon = navigationIcons[btn.dataset.tab] || '•';
+    btn.innerHTML = `<span class="nav-ico" aria-hidden="true">${icon}</span><span class="nav-lbl">${escapeHtml(label)}</span>`;
     btn.setAttribute('aria-label', label);
   });
 }

@@ -7,12 +7,12 @@
   <title>PEXURA Tech</title>
   
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#1b2331">
+  <meta name="theme-color" content="#141e2b">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PEXURA Tech">
 
-  <link rel="stylesheet" href="style.css?v=47.3">
+  <link rel="stylesheet" href="style.css?v=48">
   
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
@@ -23,7 +23,7 @@
       display: block;
       width: 100%;
       height: calc(100vh - 110px);
-      min-height: 720px;
+      min-height: 420px;
       border: 0;
       border-radius: 16px;
       background: #151b26;
@@ -31,7 +31,7 @@
     @media (max-width: 768px) {
       #calculatorFrame {
         height: calc(100vh - 82px);
-        min-height: 760px;
+        min-height: 420px;
         border-radius: 10px;
       }
     }
@@ -49,8 +49,8 @@
 
   <div class="header-center">
     <div class="search-container">
-        <input type="text" id="searchInput" placeholder="Müşteri, Tel, Mail veya Ürün ara..." onkeypress="if(event.key==='Enter') globalSearch()">
-        <button onclick="globalSearch()" aria-label="Ara" title="Ara">🔍</button>
+        <input type="text" id="searchInput" placeholder="Müşteri veya ürün ara" aria-label="Müşteri veya ürün ara" onkeypress="if(event.key==='Enter') globalSearch()">
+        <button onclick="globalSearch()" aria-label="Ara" title="Ara"><span class="search-icon" aria-hidden="true"></span></button>
     </div>
   </div>
 
@@ -58,9 +58,9 @@
       <span id="connectionBadge" class="connection-badge" aria-live="polite">Çevrimiçi</span>
       <input type="file" id="importFile" accept=".json" style="display:none" />
       <div class="action-group">
-          <button id="restoreBtn" class="group-btn warning">📂 Yükle</button>
-          <button id="backupBtn" class="group-btn success">💾 Yedek Al</button>
-          <button onclick="openTimeMachine()" class="group-btn info">⏪ Zaman</button>
+          <button id="restoreBtn" class="group-btn warning">Yedek Yükle</button>
+          <button id="backupBtn" class="group-btn success">Yedek Al</button>
+          <button onclick="openTimeMachine()" class="group-btn info">Geri Yükleme</button>
       </div>
   </div>
 </header>
@@ -130,7 +130,7 @@
   <main>
     <!-- HESAPLAYICI / MÜŞTERİ EKRANI -->
     <section id="tab-hesaplayici" class="tab">
-      <iframe id="calculatorFrame" src="calculator.html?v=41" title="PEXURA Dolar TL Hesaplayıcı" allow="clipboard-write"></iframe>
+      <iframe id="calculatorFrame" src="calculator.html?v=48" title="PEXURA Dolar TL Hesaplayıcı" allow="clipboard-write"></iframe>
     </section>
 
     <!-- DASHBOARD -->
@@ -1155,8 +1155,28 @@
 <script src="stock-math.js?v=34"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="pdf-font.js"></script>
-<script src="app.js?v=47.3"></script>
+<script src="app.js?v=48"></script>
 <script src="pwa.js?v=27"></script>
+<script>
+  const calculatorFrame = document.getElementById('calculatorFrame');
+  let calculatorResize;
+  function observeCalculatorSize() {
+    calculatorResize?.disconnect();
+    const calculator = calculatorFrame.contentDocument?.querySelector('.app');
+    if (!calculator || !('ResizeObserver' in window)) return;
+    const resizeCalculator = () => {
+      const win = calculatorFrame.contentWindow;
+      const padding = Number.parseFloat(win.getComputedStyle(calculator.ownerDocument.body).paddingBottom) || 0;
+      const box = calculator.getBoundingClientRect();
+      if (box.height > 0) calculatorFrame.style.height = Math.ceil(box.bottom + padding) + 'px';
+    };
+    calculatorResize = new ResizeObserver(resizeCalculator);
+    calculatorResize.observe(calculator);
+    resizeCalculator();
+  }
+  calculatorFrame.addEventListener('load', observeCalculatorSize);
+  observeCalculatorSize();
+</script>
 
 </body>
 </html>
