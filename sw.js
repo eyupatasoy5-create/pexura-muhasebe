@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pexura-v48-1';
+const CACHE_NAME = 'pexura-v48-2';
 const ASSETS = [
   './',
   './index.html',
@@ -6,9 +6,8 @@ const ASSETS = [
   './style.css?v=48.1',
   './core.js',
   './stock-math.js?v=34',
-  './app.js?v=48',
-  './pwa.js?v=27',
-  './pdf-font.js',
+  './app.js?v=48.2',
+  './pwa.js?v=28',
   './manifest.json',
   './icon.svg'
 ];
@@ -31,13 +30,27 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if(e.request.method !== 'GET' || new URL(e.request.url).origin !== self.location.origin) return;
-  e.respondWith(
-    fetch(e.request).then((response) => {
-      if(response && response.ok){
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then(cache => cache.put(e.request, copy));
-      }
-      return response;
-    }).catch(() => caches.match(e.request).then(response => response || caches.match('./index.html')))
-  );
+  const url = new URL(e.request.url);
+  const versionedAsset = e.request.mode !== 'navigate' && url.searchParams.has('v');
+  const fromNetwork = async () => {
+    const response = await fetch(e.request);
+    if(response.ok) {
+      const copy = response.clone();
+      e.waitUntil(caches.open(CACHE_NAME).then(cache => cache.put(e.request, copy)).catch(() => {}));
+    }
+    return response;
+  };
+  e.respondWith((async () => {
+    if(versionedAsset) {
+      const cached = await caches.match(e.request, {cacheName:CACHE_NAME});
+      if(cached) return cached;
+    }
+    try {
+      return await fromNetwork();
+    } catch(error) {
+      return (await caches.match(e.request)) ||
+        (e.request.mode === 'navigate' ? await caches.match('./index.html') : undefined) ||
+        Response.error();
+    }
+  })());
 });

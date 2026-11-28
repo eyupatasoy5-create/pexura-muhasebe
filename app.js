@@ -1276,8 +1276,10 @@ function renderDash(){
   if(eAG) eAG.textContent = fmt(monthData.toplamGider, curr);
   if(eAK) eAK.innerHTML = `<span style="color:${monthData.net>=0?'#4ade80':'#ef4444'}">${fmt(monthData.net, curr)}</span>`;
   renderGenelKarZarar(curr);
-  renderMonthlyProfitChart(curr);
-  renderProductReports(curr);
+  if(document.getElementById('tab-raporlar').classList.contains('hide') === false) {
+    renderMonthlyProfitChart(curr);
+    renderProductReports(curr);
+  }
 
   const rangeStart=document.getElementById('profitRangeStart');
   const rangeEnd=document.getElementById('profitRangeEnd');
@@ -1396,10 +1398,42 @@ function renderPdfHistory(){
   });
 }
 
+const pdfScripts = new Map();
+
+function loadPdfScript(src) {
+  if(!pdfScripts.has(src)) {
+    pdfScripts.set(src, new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.onload = resolve;
+      script.onerror = () => {
+        script.remove();
+        reject(new Error('PDF dosyaları yüklenemedi. Bağlantınızı kontrol edip yeniden deneyin.'));
+      };
+      document.head.appendChild(script);
+    }).catch(error => {
+      pdfScripts.delete(src);
+      throw error;
+    }));
+  }
+  return pdfScripts.get(src);
+}
+
+async function loadPdfTools() {
+  await Promise.all([
+    loadPdfScript('./pdf-font.js'),
+    loadPdfScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js')
+      .then(() => loadPdfScript('https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js'))
+  ]);
+  if(!window.jspdf?.jsPDF?.API?.autoTable || !window.ensurePdfTurkishFont) {
+    throw new Error('PDF bileşenleri başlatılamadı.');
+  }
+  return window.jspdf.jsPDF;
+}
+
 async function generateAndSharePDF(fatura, mode = 'download') {
   try {
-    if (!window.jspdf) { showToast("PDF kütüphanesi eksik.", "error"); return; }
-    const { jsPDF } = window.jspdf;
+    const jsPDF = await loadPdfTools();
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
 
     const { data: kalemler } = await supa
@@ -1872,7 +1906,6 @@ window.downloadCariPanelKasaPdf = async (hareketId) => {
   try {
     const h = HAREKETLER.find(x => String(x.id) === String(hareketId));
     if (!h) return showToast('İşlem bulunamadı.', 'error');
-    if (!window.jspdf) return showToast('PDF kütüphanesi eksik.', 'error');
 
     const cari = CARILER.find(c => String(c.id) === String(h.cari_id)) || {};
     const hesap = HESAPLAR.find(k => String(k.id) === String(h.hesap_id)) || {};
@@ -1883,7 +1916,7 @@ window.downloadCariPanelKasaPdf = async (hareketId) => {
     const belgeTipi = h.tur === 'tahsilat' ? 'Tahsilat Makbuzu' : 'Ödeme Makbuzu';
     const pdfTarih = getPdfDisplayDate(h.tarih || new Date());
 
-    const { jsPDF } = window.jspdf;
+    const jsPDF = await loadPdfTools();
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
     addPexuraPdfBranding(doc, {
       title: belgeTipi,
@@ -2250,37 +2283,37 @@ function clearUrunSayiDuzeltme(urunId){
   localStorage.setItem(URUN_SAYI_DUZELTME_KEY, JSON.stringify(all));
 }
 
+let stockInvoiceSource;
+let stockLineSource;
+let stockProductTotals;
+
+function getStockProductTotals(urunId) {
+  if(stockInvoiceSource !== FATURALAR || stockLineSource !== TUM_KALEMLER) {
+    stockInvoiceSource = FATURALAR;
+    stockLineSource = TUM_KALEMLER;
+    stockProductTotals = new Map();
+    const invoiceTypes = new Map(FATURALAR.map(f => [String(f.id), normalizeTip(f.tip)]));
+    for(const line of TUM_KALEMLER) {
+      const id = String(line.urun_id);
+      const entry = stockProductTotals.get(id) || { satilan:0, iade:0, kar:0 };
+      const returned = invoiceTypes.get(String(line.fatura_id)) === 'iade';
+      const field = returned ? 'iade' : 'satilan';
+      entry[field] = stokAdedi(entry[field] + stokAdedi(line.miktar));
+      const profit = (toNum(line.birim_fiyat) - toNum(line.alis_fiyat_snapshot)) * toNum(line.miktar);
+      entry.kar += returned ? -profit : profit;
+      stockProductTotals.set(id, entry);
+    }
+  }
+  return stockProductTotals.get(String(urunId)) || { satilan:0, iade:0, kar:0 };
+}
+
 function getUrunGercekSatisIadeOzet(urunId){
-  const faturaMap = new Map((FATURALAR||[]).map(f => [String(f.id), f]));
-  let satilan = 0;
-  let iade = 0;
-  (TUM_KALEMLER||[]).forEach(k=>{
-    if(String(k.urun_id) !== String(urunId)) return;
-    const f = faturaMap.get(String(k.fatura_id));
-    const tip = normalizeTip(f?.tip || 'satis');
-    const miktar = stokAdedi(k.miktar);
-    if(tip === 'iade') iade = stokAdedi(iade + miktar);
-    else satilan = stokAdedi(satilan + miktar);
-  });
+  const { satilan, iade } = getStockProductTotals(urunId);
   return { satilan, iade, netSatilan: stokAdedi(satilan - iade) };
 }
 
-// Ürün bazlı gerçek kâr: liste fiyatından değil, müşteriye kesilen fatura kalemlerindeki
-// gerçek birim fiyatlardan hesaplanır. İade faturaları kârdan düşülür.
 function getUrunFaturaKari(urunId){
-  const faturaMap = new Map((FATURALAR||[]).map(f => [String(f.id), f]));
-  let kar = 0;
-  (TUM_KALEMLER||[]).forEach(k=>{
-    if(String(k.urun_id) !== String(urunId)) return;
-    const f = faturaMap.get(String(k.fatura_id));
-    const tip = normalizeTip(f?.tip || 'satis');
-    const miktar = toNum(k.miktar);
-    const gercekSatisFiyati = toNum(k.birim_fiyat);
-    const alisFiyati = toNum(k.alis_fiyat_snapshot);
-    const satirKar = (gercekSatisFiyati - alisFiyati) * miktar;
-    kar += (tip === 'iade') ? -satirKar : satirKar;
-  });
-  return Number(kar.toFixed(2));
+  return Number(getStockProductTotals(urunId).kar.toFixed(2));
 }
 
 function getUrunSatisIadeOzet(urunId){
@@ -4477,7 +4510,6 @@ function cpTahsilatOzetGuncelle() {
 window.downloadCariEkstrePdf = async (cariId) => {
   try{
     if(!cariId) return showToast('Müşteri seçilmedi.', 'warning');
-    if(!window.jspdf) return showToast('PDF kütüphanesi eksik.', 'error');
     const cari = CARILER.find(c => String(c.id) === String(cariId));
     if(!cari) return showToast('Müşteri bulunamadı.', 'error');
 
@@ -4503,7 +4535,7 @@ window.downloadCariEkstrePdf = async (cariId) => {
       .map(([cur,val]) => `${val > 0 ? 'Borç' : 'Alacak'}: ${fmt(Math.abs(val), cur)}`)
       .join(' | ') || '0';
 
-    const { jsPDF } = window.jspdf;
+    const jsPDF = await loadPdfTools();
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
 
     addPexuraPdfBranding(doc, {
@@ -5418,8 +5450,7 @@ window.downloadFaturaPdfFromDetay = async () => {
     const musteriAd = (c?.ad || c?.unvan || '');
     const tel = (c?.tel || '');
 
-    const { jsPDF } = window.jspdf || {};
-    if(!jsPDF) return showToast("PDF kütüphanesi yüklenemedi", "error");
+    const jsPDF = await loadPdfTools();
     const doc = new jsPDF({ unit: 'pt', format: 'a4' });
 
     addPexuraPdfBranding(doc, {

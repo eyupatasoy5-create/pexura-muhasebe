@@ -18,13 +18,13 @@
     window.addEventListener('load', async () => {
       try {
         let refreshing = false;
+        const alreadyControlled = Boolean(navigator.serviceWorker.controller);
         navigator.serviceWorker.addEventListener('controllerchange', () => {
-          if (refreshing) return;
+          if (refreshing || !alreadyControlled) return;
           refreshing = true;
           window.location.reload();
         });
-        const registration = await navigator.serviceWorker.register('./sw.js?v=25');
-        registration.update().catch(() => {});
+        await navigator.serviceWorker.register('./sw.js?v=28');
       } catch (error) {
         console.warn('Çevrimdışı çalışma başlatılamadı:', error);
       }
