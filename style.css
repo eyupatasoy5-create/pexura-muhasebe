@@ -734,7 +734,7 @@ body.force-mobile main{ padding-bottom: calc(96px + var(--safe-b)) !important; }
 .urun-info-box{display:flex; flex-direction:column; justify-content:center; min-height:230px;}
 .urun-ad-title{font-size:var(--urun-title-size); font-weight:800; color:var(--urun-title-color); margin-bottom:14px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
 .urun-stock-summary{display:grid; grid-template-columns:repeat(4,minmax(86px,1fr)); gap:10px; max-width:560px;}
-.urun-stock-summary span,.urun-price-box{background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px 10px; color:#94a3b8; text-align:center; min-height:74px; display:flex; flex-direction:column; align-items:center; justify-content:center;}
+.urun-stock-summary > span,.urun-price-box{background:#0f172a; border:1px solid var(--border); border-radius:8px; padding:10px 10px; color:#94a3b8; text-align:center; min-height:74px; display:flex; flex-direction:column; align-items:center; justify-content:center;}
 .urun-stock-summary small,.urun-price-box small{display:block; color:#94a3b8; font-size:12px; margin-bottom:3px;}
 .urun-stock-summary b,.urun-price-box b{display:block; color:#fff; font-size:17px; line-height:1.2; white-space:nowrap;}
 .urun-stock-summary em{display:block; color:#94a3b8; font-style:normal; font-size:11px; margin-top:2px; min-height:14px;}
@@ -793,7 +793,7 @@ body.force-mobile main{ padding-bottom: calc(96px + var(--safe-b)) !important; }
   gap:10px!important;
   width:100%; max-width:780px!important;
 }
-.urun-stock-summary span,.urun-price-box{
+.urun-stock-summary > span,.urun-price-box{
   min-width:0!important; min-height:74px!important; margin:0!important;
   border-radius:9px!important; padding:10px 8px!important;
 }
@@ -875,7 +875,7 @@ body.force-mobile main{ padding-bottom: calc(96px + var(--safe-b)) !important; }
   max-width:none!important;
   margin:0 auto!important;
 }
-.urun-stock-summary span,
+.urun-stock-summary > span,
 .urun-stock-summary .urun-price-box{
   width:92px!important;
   min-width:92px!important;
@@ -972,7 +972,7 @@ body.force-mobile main{ padding-bottom: calc(96px + var(--safe-b)) !important; }
     grid-template-columns:repeat(2, 112px)!important;
     max-width:236px!important;
   }
-  .urun-stock-summary span,
+  .urun-stock-summary > span,
   .urun-stock-summary .urun-price-box{
     width:112px!important;
     min-width:112px!important;
@@ -1440,7 +1440,7 @@ body.force-mobile main{ padding-bottom: calc(96px + var(--safe-b)) !important; }
     gap: 8px !important;
   }
 
-  .urun-stock-summary span,
+  .urun-stock-summary > span,
   .urun-stock-summary .urun-price-box{
     width: auto !important;
     min-width: 0 !important;
@@ -2380,4 +2380,126 @@ body nav .nav-lbl { min-width: 0; }
   body .wrap > main, body .wrap > main > section, body .grid > * { min-width: 0; max-width: 100%; }
   body .table-scroll, body .table-scroll-compact { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
   body .modal-content { width: min(100%, 720px); max-width: 100%; }
+}
+
+/* Product metrics and price visibility */
+#tab-urunler .urun-info-box {
+  width: 100%;
+  min-height: 0 !important;
+  gap: 12px !important;
+  padding-block: 12px !important;
+}
+#tab-urunler .urun-ad-title {
+  font-size: clamp(16px, 1.35vw, 20px) !important;
+  overflow-wrap: anywhere;
+}
+#tab-urunler .urun-stock-summary {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  max-width: 600px !important;
+  gap: 8px !important;
+}
+#tab-urunler .urun-stock-summary > span {
+  position: relative;
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  height: auto !important;
+  min-height: 68px !important;
+  padding: 8px 5px !important;
+  border-color: #34485b !important;
+  background: #162230 !important;
+}
+#tab-urunler .urun-stock-summary > .urun-price-box {
+  background: #1a2a39 !important;
+}
+#tab-urunler .urun-stock-summary small {
+  margin: 0 !important;
+  font-size: 11px !important;
+  font-weight: 600;
+}
+#tab-urunler .urun-stock-summary b {
+  display: flex !important;
+  min-height: 32px;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 4px;
+  font-size: clamp(12px, 1.15vw, 16px) !important;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+#tab-urunler .urun-price-box b:has(.profit-private:not(.profit-revealed))::before {
+  content: "•••";
+  color: var(--text-muted);
+  letter-spacing: 2px;
+  font-size: 11px;
+}
+#tab-urunler .urun-price-box b {
+  flex-wrap: nowrap;
+  min-height: 54px;
+  flex-direction: column;
+  justify-content: flex-start;
+  padding-top: 5px;
+  gap: 4px;
+}
+#tab-urunler .urun-price-box .profit-private,
+#tab-urunler .urun-price-box b:has(.profit-private:not(.profit-revealed))::before {
+  min-height: 16px;
+  line-height: 16px;
+}
+#tab-urunler .urun-price-box .profit-eye {
+  position: relative;
+  margin: 0;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #a4b9cd;
+}
+#tab-urunler .urun-price-box .profit-eye:hover,
+#tab-urunler .urun-price-box .profit-eye[aria-pressed="true"] {
+  background: #214239;
+  border-color: #3a6257;
+  color: #a9f6dc;
+}
+#tab-urunler .profit-eye > span {
+  position: relative;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 75% 18%;
+  transform: rotate(45deg);
+  font-size: 0;
+}
+#tab-urunler .profit-eye > span::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 4px;
+  height: 4px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+#tab-urunler .profit-eye[aria-pressed="false"]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 19px;
+  height: 1.5px;
+  background: currentColor;
+  box-shadow: 0 -1px #1a2a39;
+  transform: translate(-50%, -50%) rotate(-42deg);
+}
+@media (min-width: 1450px) {
+  #tab-urunler .urun-stock-summary { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+}
+@media (max-width: 768px), (pointer: coarse) {
+  #tab-urunler .urun-price-box b { min-height: 69px; }
+  #tab-urunler .urun-price-box .profit-eye {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
 }
