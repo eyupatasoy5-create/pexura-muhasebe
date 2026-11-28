@@ -4841,14 +4841,20 @@ window.jumpToHareketEdit = (id) => { document.querySelector('button[data-tab="ka
 /* =========================================================
    İŞLEM GEÇMİŞİ (stok geri al iade dahil)
 ========================================================= */
-window.renderHistory = () => {
-  const tbody = document.getElementById('historyList'); if(!tbody) return;
-  tbody.innerHTML = "";
-  const searchTerm = document.getElementById('historySearch') ? document.getElementById('historySearch').value.toLocaleLowerCase('tr') : "";
-  let allEvents = [];
+const HISTORY_PAGE_SIZE = 40;
+let historyPage = 0;
+let historySources = [];
+let historyEvents = [];
 
+function getHistoryEvents(){
+  const sources = [FATURALAR, HAREKETLER, GG, STOK_LOGS, SYSTEM_LOGS, CARILER, HESAPLAR, URUNLER];
+  if(sources.every((source, index) => source === historySources[index])) return historyEvents;
+  const allEvents = [];
+  const customers = new Map(CARILER.map(c => [String(c.id), c]));
+  const accounts = new Map(HESAPLAR.map(h => [String(h.id), h]));
+  const products = new Map(URUNLER.map(u => [String(u.id), u]));
   FATURALAR.forEach(f => {
-    const cari = CARILER.find(c => c.id == f.cari_id);
+    const cari = customers.get(String(f.cari_id));
     allEvents.push({
       id: f.id,
       type: 'fatura',
@@ -4862,8 +4868,8 @@ window.renderHistory = () => {
   });
 
   HAREKETLER.forEach(h => {
-    const hesap = HESAPLAR.find(x => x.id == h.hesap_id);
-    const cari = h.cari_id ? CARILER.find(c => c.id == h.cari_id) : null;
+    const hesap = accounts.get(String(h.hesap_id));
+    const cari = h.cari_id ? customers.get(String(h.cari_id)) : null;
     allEvents.push({
       id: h.id,
       type: 'hareket',
@@ -4890,7 +4896,7 @@ window.renderHistory = () => {
   });
 
   (STOK_LOGS || []).forEach(s => {
-    const urun = URUNLER.find(u => u.id == s.urun_id);
+    const urun = products.get(String(s.urun_id));
     allEvents.push({
       id: s.id,
       type: 'stok',
@@ -4916,25 +4922,53 @@ window.renderHistory = () => {
     });
   });
 
-  allEvents.sort((a, b) => appDateMs(b.date) - appDateMs(a.date));
-  allEvents
-    .filter(e => String(e.label || '').toLocaleLowerCase('tr').includes(searchTerm) || String(e.desc || '').toLocaleLowerCase('tr').includes(searchTerm))
-    .forEach(e => {
-      tbody.innerHTML += `
-        <tr>
-          <td>${formatTRDateTime(e.date)}</td>
-          <td><span class="tag" style="background:${e.color}20; color:${e.color}; border:1px solid ${e.color}">${e.label}</span></td>
-          <td>${e.desc}</td>
-          <td style="font-weight:bold; color:${e.color}">${fmt(e.amount, e.currency)}</td>
-          <td>
-            ${e.type === 'log' || e.type === 'stok'
-              ? '<span class="muted">Kayit</span>'
-              : `<button class="warning" style="margin-right:5px;" onclick="jumpToEdit('${e.type}', '${e.id}')">Düzenle</button>
-                 <button class="danger" onclick="deleteHistoryItem('${e.type}', '${e.id}')">Sil</button>`}
-          </td>
-        </tr>`;
-  });
+  for(const event of allEvents) {
+    event.timestamp = appDateMs(event.date);
+    event.search = (event.label + ' ' + event.desc).toLocaleLowerCase('tr');
+  }
+  historyEvents = allEvents.sort((a,b) => b.timestamp - a.timestamp);
+  historySources = sources;
+  return historyEvents;
+}
+
+window.renderHistory = () => {
+  const tbody = document.getElementById('historyList');
+  if(!tbody) return;
+  const term = document.getElementById('historySearch').value.trim().toLocaleLowerCase('tr');
+  const events = getHistoryEvents();
+  const matches = term ? events.filter(event => event.search.includes(term)) : events;
+  const pages = Math.max(1, Math.ceil(matches.length / HISTORY_PAGE_SIZE));
+  historyPage = Math.min(historyPage, pages - 1);
+  const offset = historyPage * HISTORY_PAGE_SIZE;
+
+  tbody.innerHTML = matches.slice(offset, offset + HISTORY_PAGE_SIZE).map(event => `
+    <tr>
+      <td>${escapeHtml(formatTRDateTime(event.date))}</td>
+      <td><span class="tag" style="color:${event.color}">${escapeHtml(event.label)}</span></td>
+      <td>${escapeHtml(event.desc)}</td>
+      <td style="font-weight:700;color:${event.color}">${escapeHtml(fmt(event.amount, event.currency))}</td>
+      <td>${event.type === 'log' || event.type === 'stok' ? '<span class="muted">Kayıt</span>' : `
+        <div class="btn-group">
+          <button type="button" class="warning" data-history-edit="${escapeHtml(event.id)}" data-history-type="${event.type}">Düzenle</button>
+          <button type="button" class="danger" data-history-delete="${escapeHtml(event.id)}" data-history-type="${event.type}">Sil</button>
+        </div>`}</td>
+    </tr>`).join('') || '<tr><td colspan="5" class="muted">İşlem bulunamadı.</td></tr>';
+
+  document.getElementById('historyPageStatus').textContent = matches.length
+    ? `${offset + 1}–${Math.min(offset + HISTORY_PAGE_SIZE, matches.length)} / ${matches.length} işlem`
+    : '0 işlem';
+  document.getElementById('historyPrevious').disabled = historyPage === 0;
+  document.getElementById('historyNext').disabled = historyPage + 1 >= pages;
 };
+
+document.getElementById('historyList').addEventListener('click', event => {
+  const button = event.target.closest('[data-history-type]');
+  if(!button) return;
+  if(button.hasAttribute('data-history-edit')) window.jumpToEdit(button.dataset.historyType, button.dataset.historyEdit);
+  else window.deleteHistoryItem(button.dataset.historyType, button.dataset.historyDelete);
+});
+document.getElementById('historyPrevious').onclick = () => { historyPage--; window.renderHistory(); };
+document.getElementById('historyNext').onclick = () => { historyPage++; window.renderHistory(); };
 
 window.jumpToEdit = (type, id) => {
   if (type === 'fatura') { editFatura(id); } 
@@ -5248,7 +5282,8 @@ document.getElementById('cariSearch')?.addEventListener('input', PexuraCore.debo
 }, 160));
 
 document.getElementById('historySearch')?.addEventListener('input', PexuraCore.debounce(()=>{
-  if(window.renderHistory) window.renderHistory();
+  historyPage = 0;
+  window.renderHistory();
 }, 180));
 
 
