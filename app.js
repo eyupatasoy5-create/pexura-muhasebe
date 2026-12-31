@@ -2035,10 +2035,10 @@ function getCariBakiyeMap(c){
   const acilis = (toNum(c.acilis_borc) || 0) - (toNum(c.acilis_alacak) || 0);
   if(acilis) map["TL"] = (map["TL"] || 0) + acilis;
 
-  // Faturalar: kalan tutar borç/alacak yönünü belirler
-  FATURALAR.filter(f => f.cari_id === c.id).forEach(f=>{
-    const cur = f.para_birimi || "TL";
-    const kalan = (toNum(f.genel_toplam) || 0) - (toNum(f.odenen_tutar) || 0);
+  // Tahsilatlar kasa hareketlerinde hesaba katılır.
+  FATURALAR.filter(f => f.cari_id === c.id && !f.iptal_edildi).forEach(f=>{
+    const cur = f.para_birimi || "USD";
+    const kalan = toNum(f.genel_toplam);
     if(!kalan) return;
     if(normalizeTip(f.tip) === "satis") map[cur] = (map[cur] || 0) + kalan;
     else if(normalizeTip(f.tip) === "iade") map[cur] = (map[cur] || 0) - kalan;
@@ -2046,10 +2046,10 @@ function getCariBakiyeMap(c){
 
   // Kasa hareketleri: tahsilat borcu düşürür, ödeme (tedarikçiye) bizim borcumuzu düşürür → bakiye artar
   // Para birimi, bağlı kasa hesabının para biriminden alınır (yoksa hareketin para_birimi / TL)
-  const hesapPB = new Map((HESAPLAR || []).map(h => [String(h.id), h.para_birimi || "TL"]));
+  const hesapPB = new Map((HESAPLAR || []).map(h => [String(h.id), h.para_birimi || "USD"]));
 
   (HAREKETLER || []).filter(h => h.cari_id === c.id).forEach(h=>{
-    const pb = hesapPB.get(String(h.hesap_id)) || h.para_birimi || "TL";
+    const pb = hesapPB.get(String(h.hesap_id)) || h.para_birimi || "USD";
     const tutar = toNum(h.tutar) || 0;
     if(!tutar) return;
 
@@ -3002,7 +3002,11 @@ function renderFaturalar(){
    KASA & HAREKETLER
 ========================================================= */
 async function fetchHesaplar(){ const { data } = await supa.from("kasa_hesaplar").select("*"); HESAPLAR=data||[]; }
-async function fetchHareketler(){ const { data }=await supa.from("kasa_hareketler").select("*").order("tarih",{ascending:false}); HAREKETLER=(data||[]).sort(compareByNewest); }
+async function fetchHareketler(){
+  const rows = await fetchPagedRows(first => supa.from('kasa_hareketler')
+    .select('*', first ? {count:'exact'} : {}).order('id'));
+  HAREKETLER = rows.sort(compareByNewest);
+}
 
 function calcKartKomisyon(tutar, odemeTipi, oran){
   const brut = toNum(tutar);
@@ -3017,101 +3021,114 @@ function calcKartKomisyon(tutar, odemeTipi, oran){
   };
 }
 
+function customerPaymentHistory(customer, currency, editingId) {
+  const accountCurrencies = new Map(HESAPLAR.map(h => [String(h.id), h.para_birimi || 'USD']));
+  const rows = HAREKETLER.filter(h => h.id !== editingId && String(h.cari_id) === String(customer) &&
+    (accountCurrencies.get(String(h.hesap_id)) || h.para_birimi || 'USD') === currency);
+  let paid = 0;
+  let fees = 0;
+  let uncertain = false;
+  const details = [];
+  for(const h of rows) {
+    if(h.tur === 'odeme') paid -= toNum(h.tutar);
+    if(h.tur !== 'tahsilat') continue;
+    paid += toNum(h.tutar);
+    const description = h.aciklama || '';
+    const match = description.match(/(?:komisyonu|komisyon):\s*%[\d.,]+,\s*kesinti\s+([\d.]+)\s*,\s*net\s+[\d.]+/i);
+    if(!match) {
+      if(/komisyon|kesinti/i.test(description)) uncertain = true;
+      continue;
+    }
+    const fee = toNum(match[1]);
+    fees += fee;
+    details.push({date:h.tarih, fee, amount:toNum(h.tutar)});
+  }
+  return {paid, fees, uncertain, details};
+}
+
 function renderKomisyonOzet({tutarId, tipId, oranId, boxId, hesapId, turId}){
   const box = document.getElementById(boxId);
-  if(!box) return;
-  const tur = turId ? document.getElementById(turId)?.value : 'tahsilat';
-  const hesap = HESAPLAR.find(h => String(h.id) === String(document.getElementById(hesapId)?.value));
-  const curr = hesap?.para_birimi || 'USD';
-  const info = calcKartKomisyon(
-    document.getElementById(tutarId)?.value,
-    document.getElementById(tipId)?.value,
-    document.getElementById(oranId)?.value
-  );
-
-  const list = box.querySelector('.profit-invoice');
-  const profitInput = box.querySelector('.payment-profit-input input');
-  const result = box.querySelector('.payment-profit');
-  const totals = box.querySelector('.payment-totals');
+  const tur = document.getElementById(turId).value;
+  const account = HESAPLAR.find(h => String(h.id) === document.getElementById(hesapId).value);
+  const curr = account?.para_birimi || 'USD';
   const customer = boxId === 'kKomisyonOzet' ? kCari.value : ACTIVE_CARI_ID;
-  const context = JSON.stringify([customer, hesap?.id, tur]);
-  if(box.dataset.context !== context) {
-    list.replaceChildren();
-    profitInput.value = '';
-    box.dataset.context = context;
-  }
+  const info = calcKartKomisyon(document.getElementById(tutarId).value,
+    document.getElementById(tipId).value, document.getElementById(oranId).value);
+  const totals = box.querySelector('.payment-totals');
+  const result = box.querySelector('.payment-profit');
+  const input = box.querySelector('.payment-profit-input input');
+  const context = JSON.stringify([customer, curr]);
+  if(box.dataset.context !== context || !info.brut) input.value = '';
+  box.dataset.context = context;
   box.classList.toggle('hide', tur !== 'tahsilat' || (!customer && info.brut <= 0));
-  if(tur !== 'tahsilat' || (!customer && info.brut <= 0)) return;
-  const excluded = new Set([...list.querySelectorAll("input:not(:checked)")].map(input => input.value));
-  const invoices = FATURALAR.filter(f => customer && String(f.cari_id) === String(customer) &&
-    !f.iptal_edildi && normalizeTip(f.tip) === 'satis' && (f.para_birimi || 'USD') === curr);
-  list.replaceChildren();
-  list.parentElement.classList.toggle('hide', !invoices.length);
+  if(box.classList.contains('hide')) return;
+  const row = (label, value) => `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>${label}</span><b>${fmt(value,curr)}</b></div>`;
+  result.innerHTML = '';
+  input.parentElement.classList.toggle('hide', Boolean(customer));
+  if(info.oran < 0 || info.oran > 100 || info.brut < 0) {
+    totals.textContent = 'Tahsilatı ve komisyon oranını kontrol edin.';
+    return;
+  }
+  totals.innerHTML = info.brut ? row('Yeni tahsilat', info.brut) + row('Bu tahsilatın komisyonu', info.komisyon) +
+    row('Kasaya net geçen', info.net) : '';
+  const showProfit = (profit, fees) => {
+    const net = Number((profit - fees).toFixed(2));
+    const label = net < 0 ? 'Komisyon sonrası zarar' : 'Komisyon sonrası kâr';
+    const profitRow = (title, value, key) => `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap">
+      <span>${title}</span><b>${privateNumber(boxId + key, title, fmt(value,curr))}</b></div>`;
+    result.innerHTML = profitRow('Toplam satış kârı', profit, ':before') +
+      '<div style="color:' + (net < 0 ? '#ffadb5' : '#82edca') + '">' + profitRow(label, Math.abs(net), ':after') + '</div>';
+  };
+  if(!customer) {
+    input.oninput = () => {
+      if(input.value && input.validity.valid) showProfit(toNum(input.value), info.komisyon);
+      else result.textContent = 'Satış kârını girin.';
+    };
+    input.oninput();
+    return;
+  }
+  const invoices = FATURALAR.filter(f => String(f.cari_id) === String(customer) && !f.iptal_edildi &&
+    ['satis','iade'].includes(normalizeTip(f.tip)) && (f.para_birimi || 'USD') === curr);
+  const history = customerPaymentHistory(customer, curr, boxId === 'kKomisyonOzet' ? EDIT_HAREKET_ID : null);
+  const fees = history.fees + info.komisyon;
+  const sales = invoices.reduce((sum,f) => sum + (normalizeTip(f.tip) === 'iade' ? -1 : 1) * toNum(f.genel_toplam),0);
+  const cari = CARILER.find(c => String(c.id) === String(customer));
+  const opening = curr === 'TL' ? toNum(cari?.acilis_borc) - toNum(cari?.acilis_alacak) : 0;
+  const balance = sales + opening - history.paid - info.brut;
+  totals.innerHTML += '<h3>Müşteri toplamı · ' + curr + '</h3>' + row('Satışlar − iadeler', sales) +
+    row('Önceki tahsilatlar − ödemeler', history.paid) + row('Kalan bakiye', balance) +
+    row('Önceki komisyonlar', history.fees) + row('Toplam komisyon', fees);
+  if(history.details.length) {
+    totals.innerHTML += '<details><summary>Geçmiş kesintiler</summary>' + history.details.map(h =>
+      row(escapeHtml(ymd(h.date)) + ' · ' + fmt(h.amount,curr),h.fee)).join('') + '</details>';
+  }
+  if(history.uncertain) {
+    result.textContent = 'Bazı geçmiş kesintiler okunamadı. Kasa açıklamalarını kontrol edin.';
+    return;
+  }
+  if(!invoices.length) {
+    result.textContent = 'Bu para biriminde satış kaydı yok.';
+    return;
+  }
   const linesByInvoice = new Map();
   for(const line of TUM_KALEMLER) {
     if(!linesByInvoice.has(line.fatura_id)) linesByInvoice.set(line.fatura_id, []);
     linesByInvoice.get(line.fatura_id).push(line);
   }
+  let profit = 0;
   for(const f of invoices) {
-    const label = document.createElement('label');
-    const checkbox = document.createElement('input');
-    checkbox.type = 'checkbox';
-    checkbox.value = f.id;
-    checkbox.checked = !excluded.has(checkbox.value);
-    label.append(checkbox, (f.numara || 'Fatura') + ' · ' + ymd(f.tarih) + ' · ' + fmt(f.genel_toplam,curr));
-    list.append(label);
-  }
-  const row = (label, value) => `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>${label}</span><b>${fmt(value,curr)}</b></div>`;
-  const refresh = () => {
-    const selected = invoices.filter((f,i) => list.children[i].firstElementChild.checked);
-    const invoice = selected.length > 0;
-    box.querySelector('.invoice-count').textContent = selected.length + ' / ' + invoices.length + ' fatura seçili';
-    profitInput.parentElement.classList.toggle('hide', Boolean(invoice));
-    if(info.oran < 0 || info.oran > 100) {
-      totals.textContent = 'Komisyon oranı %0 ile %100 arasında olmalı.';
-      result.textContent = '';
+    const lines = linesByInvoice.get(f.id) || [];
+    if(!lines.length || lines.some(l => l.alis_fiyat_snapshot == null ||
+      (l.para_birimi_snapshot && l.para_birimi_snapshot !== curr))) {
+      result.textContent = 'Maliyet veya para birimi eksik: ' + (f.numara || f.id);
       return;
     }
-    totals.innerHTML = row('Brüt tahsilat', info.brut) + row('Komisyon (%' + info.oran + ')', info.komisyon) +
-      row('Kasaya net geçen', info.net);
-    let profit;
-    if(invoice) {
-      let gross = 0;
-      profit = 0;
-      for(const f of selected) {
-        const lines = linesByInvoice.get(f.id) || [];
-        if(!lines.length || lines.some(l => l.alis_fiyat_snapshot == null ||
-          (l.para_birimi_snapshot && l.para_birimi_snapshot !== curr))) {
-          result.textContent = 'Fatura maliyetini veya para birimini kontrol edin: ' + (f.numara || f.id);
-          return;
-        }
-        gross += toNum(f.genel_toplam);
-        profit += lines.reduce((sum,l) => sum + calcLineProfit(l.alis_fiyat_snapshot,l.birim_fiyat,l.miktar),0)
-          - toNum(f.iskonto_toplam);
-      }
-      totals.innerHTML += row('Seçili faturaların toplamı', gross);
-    } else {
-      if(!profitInput.value || !profitInput.validity.valid) {
-        result.textContent = 'Kârı görmek için fatura seçin veya satış kârını girin.';
-        return;
-      }
-      profit = toNum(profitInput.value);
-    }
-    const net = Number((profit - info.komisyon).toFixed(2));
-    const label = net < 0 ? 'Komisyon sonrası zarar' : 'Komisyon sonrası kâr';
-    const profitRow = (title, value, key) => `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap">
-      <span>${title}</span><b>${privateNumber(boxId + key, title, fmt(value,curr))}</b></div>`;
-    result.innerHTML = '<small>' + (invoice ? 'Tüm seçili satışların kârı · KDV hariç · Bu tahsilatın komisyonu' : 'Girilen satış kârına göre') +
-      '</small>' + profitRow('Komisyon öncesi kâr', profit, ':before') +
-      '<div style="color:' + (net < 0 ? '#ffadb5' : '#82edca') + '">' + profitRow(label, Math.abs(net), ':after') + '</div>';
-  };
-  list.onchange = refresh;
-  box.querySelector('.select-invoices').onclick = () => {
-    list.querySelectorAll('input').forEach(input => { input.checked = true; });
-    refresh();
-  };
-  profitInput.oninput = refresh;
-  refresh();
+    const margin = lines.reduce((sum,l) => sum + calcLineProfit(l.alis_fiyat_snapshot,l.birim_fiyat,l.miktar),0)
+      - toNum(f.iskonto_toplam);
+    profit += normalizeTip(f.tip) === 'iade' ? -margin : margin;
+  }
+  showProfit(profit, fees);
+  result.insertAdjacentHTML('afterbegin','<small>Tüm satışlar · KDV hariç · Geçmiş ve yeni komisyonlar dahil</small>');
 }
 
 async function createKartKomisyonGider({info, tarih, cariId, aciklama, kaynak}){
@@ -3137,7 +3154,6 @@ async function createKartKomisyonGider({info, tarih, cariId, aciklama, kaynak}){
 
 function resetKasaForm() {
   EDIT_HAREKET_ID = null;
-  document.querySelector("#kKomisyonOzet .profit-invoice").replaceChildren();
   kTutar.value = ""; kAciklama.value = ""; kTarih.value = nowLocalDT();
   if(window.kOdemeTipi) kOdemeTipi.value = "nakit";
   if(window.kKomisyonOran) kKomisyonOran.value = "0";
@@ -3278,8 +3294,9 @@ function renderHareketler(){
       kTarih.value = toDateTimeInputValue(h.tarih); kAciklama.value = h.aciklama;
       kCari.value = h.cari_id || '';
       kKomisyonOran.value = h.aciklama?.match(/komisyonu: %([\d.]+)/)?.[1] || '0';
-      kTutar.dispatchEvent(new Event('input'));
+
       EDIT_HAREKET_ID = h.id;
+      kTutar.dispatchEvent(new Event('input'));
       const saveBtn = document.getElementById('kEkleBtn');
       saveBtn.textContent = "Hareketi Güncelle";
       saveBtn.classList.remove('success');
@@ -4286,7 +4303,6 @@ window.openCariPanel = async (id) => {
   document.getElementById('cpUrunAdet').value = "1";
   document.getElementById('cpSatirTutar').textContent = "0.00";
   document.getElementById('cpSepetToplam').textContent = "0.00";
-  document.querySelector('#cpKomisyonOzet .profit-invoice').replaceChildren();
   document.getElementById('cpFinansTutar').value = "";
   document.getElementById('cpFinansAciklama').value = "";
   if(document.getElementById('cpKomisyonOran')) document.getElementById('cpKomisyonOran').value = "0";
@@ -4484,7 +4500,7 @@ window.cpFinansIsle = async () => {
 
   const cari = CARILER.find(c => c.id == ACTIVE_CARI_ID);
   const hesap = HESAPLAR.find(h => h.id == kasaId);
-  const mevcutBakiye = hesaplaBakiye(ACTIVE_CARI_ID);
+  const mevcutBakiye = toNum(getCariBakiyeMap(cari)[hesap?.para_birimi || 'USD']);
   const yeniBakiye = tur === 'tahsilat' ? mevcutBakiye - tutar : mevcutBakiye + tutar;
   const kayitAciklamaBase = (aciklama || '').trim() || (tur === 'tahsilat' ? 'Tahsilat' : 'Odeme');
   const kayitAciklama = komisyonInfo.komisyon > 0 && tur === 'tahsilat'
@@ -4522,7 +4538,6 @@ window.cpFinansIsle = async () => {
       : `İşlem kaydedildi. Kalan borç: ${fmt(yeniBakiye, hesap?.para_birimi || 'USD')}`,
     "success"
   );
-  document.querySelector('#cpKomisyonOzet .profit-invoice').replaceChildren();
   document.getElementById('cpFinansTutar').value = "";
   document.getElementById('cpFinansAciklama').value = "";
   if(document.getElementById('cpOdemeTipi')) document.getElementById('cpOdemeTipi').value = "nakit";
@@ -4621,15 +4636,17 @@ function cpTahsilatOzetGuncelle() {
   const tutarEl = document.getElementById('cpFinansTutar');
   if(!mevcutEl || !kalanEl || !box || !ACTIVE_CARI_ID || !turEl || !tutarEl) return;
 
-  const detay = getCariBorcuDetay(ACTIVE_CARI_ID);
+  const curr = HESAPLAR.find(h => h.id == document.getElementById('cpKasaSelect').value)?.para_birimi || 'USD';
+  const cari = CARILER.find(c => c.id == ACTIVE_CARI_ID);
+  const detay = {bakiye: cari ? toNum(getCariBakiyeMap(cari)[curr]) : 0};
   const islemTutari = toNum(tutarEl.value);
   const tur = turEl.value;
   let sonrakiBakiye = detay.bakiye;
   if(tur === 'tahsilat') sonrakiBakiye = detay.bakiye - islemTutari;
   else if(tur === 'odeme') sonrakiBakiye = detay.bakiye + islemTutari;
 
-  mevcutEl.textContent = fmt(detay.bakiye);
-  kalanEl.textContent = fmt(sonrakiBakiye);
+  mevcutEl.textContent = fmt(detay.bakiye, curr);
+  kalanEl.textContent = fmt(sonrakiBakiye, curr);
   kalanEl.style.color = sonrakiBakiye > 0 ? '#fca5a5' : (sonrakiBakiye < 0 ? '#4ade80' : '#e2e8f0');
   box.style.display = 'block';
 }
@@ -4825,6 +4842,7 @@ async function cpVerileriGuncelle() {
   }
   bakiyeEl.style.color = bakiye > 0 ? '#ef4444' : (bakiye < 0 ? '#4ade80' : '#e2e8f0');
   cpTahsilatOzetGuncelle();
+  renderKomisyonOzet({tutarId:'cpFinansTutar', tipId:'cpOdemeTipi', oranId:'cpKomisyonOran', boxId:'cpKomisyonOzet', hesapId:'cpKasaSelect', turId:'cpFinansTur'});
 }
 
 /* =========================================================
