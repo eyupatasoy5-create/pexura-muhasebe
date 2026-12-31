@@ -2521,12 +2521,25 @@ body nav .nav-lbl { min-width: 0; }
 .customer-profit-row b { display:block; }
 .customer-profit-row span:last-child { font-weight:700; }
 
-#modalCariPanel.customer-private .customer-finance,
-#modalCariPanel.customer-private .private-summary,
-#modalCariPanel.customer-private .profit-private,
-#modalCariPanel.customer-private .profit-eye,
-#modalCariPanel.customer-private .mini-table :is(th,td):nth-child(5),
-#modalCariPanel.customer-private .total-line:has(#cpKarToplam) { display:none !important; }
-#modalCariPanel.customer-private .grid:has(.customer-finance) { grid-template-columns:1fr !important; }
-#cpBaslik { overflow-wrap:anywhere; }
-#modalCariPanel div:has(> #cpBaslik) { flex-wrap:wrap; gap:12px; padding-right:40px; }
+#customerFinance > summary {
+  cursor: pointer;
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  font-size:16px;
+  font-weight:700;
+  color:#f5bf61;
+  list-style:none;
+}
+#customerFinance > summary::-webkit-details-marker { display:none; }
+#customerFinance > summary::after {
+  content:"";
+  width:8px;
+  height:8px;
+  border-right:2px solid currentColor;
+  border-bottom:2px solid currentColor;
+  transform:rotate(45deg);
+  margin-right:6px;
+}
+#customerFinance[open] > summary::after { transform:rotate(225deg); }
+#customerFinance[open] > summary { margin-bottom:15px; }

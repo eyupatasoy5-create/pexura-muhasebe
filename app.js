@@ -4313,22 +4313,13 @@ window.cpUrunAra = (text='') => {
   if(q&&matches.length===1){sel.value=matches[0].id;cpUrunSecildi();}
 };
 
-const customerPrivacy = document.getElementById('customerPrivacy');
-function setCustomerDetails(visible) {
-  const panel = document.getElementById('modalCariPanel');
-  panel.classList.toggle('customer-private', !visible);
-  customerPrivacy.setAttribute('aria-pressed', String(visible));
-  customerPrivacy.textContent = visible ? 'Bilgileri gizle' : 'Bilgileri göster';
-  if(!visible) panel.querySelectorAll('details.private-summary').forEach(item => item.open = false);
-}
-customerPrivacy.onclick = () => setCustomerDetails(customerPrivacy.getAttribute('aria-pressed') !== 'true');
-
 window.openCariPanel = async (id) => {
   ACTIVE_CARI_ID = id;
   const cari = CARILER.find(c => c.id == id);
   if(!cari) return;
 
-  setCustomerDetails(false);
+  document.getElementById('customerFinance').open = true;
+  document.querySelectorAll('#modalCariPanel details.private-summary').forEach(panel => panel.open = false);
   document.getElementById('modalCariPanel').classList.remove('hide');
   document.getElementById('cpBaslik').textContent = cari.ad;
 
