@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PEXURA Tech">
 
-  <link rel="stylesheet" href="style.css?v=48.6">
+  <link rel="stylesheet" href="style.css?v=48.7">
   
 
   <style>
@@ -755,6 +755,7 @@
             </select>
             <input id="kKomisyonOran" type="number" max="100" step="0.01" min="0" value="0" placeholder="Kesinti / komisyon %"/>
           </div>
+          <details class="private-summary hide"><summary>Tahsilat ayrıntılarını göster / gizle</summary>
           <div id="kKomisyonOzet" class="commission-summary hide">
             <div class="payment-totals"></div>
             <label class="payment-profit-input">Tahsilata düşen satış kârı
@@ -762,6 +763,7 @@
             </label>
             <div class="payment-profit" aria-live="polite"></div>
           </div>
+          </details>
           <input id="kTarih" type="datetime-local"/>
           <select id="kCari"></select>
           <input id="kAciklama" placeholder="Açıklama"/>
@@ -1035,13 +1037,18 @@
     <button class="modal-close" type="button" aria-label="Pencereyi kapat" onclick="document.getElementById('modalCariPanel').classList.add('hide')">&times;</button>
 
     <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; padding-bottom:15px; margin-bottom:20px;">
+        <button type="button" id="customerPrivacy" aria-pressed="false">Bilgileri göster</button>
         <h2 id="cpBaslik" style="margin:0; color:#60a5fa; font-size:24px;">Müşteri Adı</h2>
-        <div style="text-align:right;">
+        <div class="customer-finance" style="text-align:right;">
             <span style="font-size:12px; color:#94a3b8;">Güncel Bakiye</span><br>
             <span id="cpBakiye" style="font-size:20px; font-weight:bold; color:#e2e8f0;">0.00 $</span>
         </div>
     </div>
 
+    <details class="private-summary">
+      <summary>Müşteri kârı ve komisyonları</summary>
+      <div id="customerProfit"></div>
+    </details>
     <div class="grid" style="grid-template-columns: 1fr 1fr; gap:20px;">
       <!-- SEPET -->
       <div class="card" style="padding:18px;">
@@ -1100,7 +1107,7 @@
       </div>
 
       <!-- FİNANS -->
-      <div class="card" style="padding:18px;">
+      <div class="card customer-finance" style="padding:18px;">
         <h3 style="margin-top:0; color:#f59e0b;">💰 Finansal İşlem</h3>
         <div style="display:flex; gap:10px; margin-bottom:15px;">
             <button id="btnTahsilat" class="primary" style="flex:1; opacity:1;" onclick="setCpFinansTur('tahsilat')">Tahsilat (Para Al)</button>
@@ -1122,13 +1129,15 @@
             <input id="cpKomisyonOran" type="number" max="100" step="0.01" min="0" value="0" placeholder="0">
           </div>
         </div>
-        <div id="cpKomisyonOzet" class="commission-summary hide">
+        <details class="private-summary hide"><summary>Tahsilat ayrıntılarını göster / gizle</summary>
+          <div id="cpKomisyonOzet" class="commission-summary hide">
             <div class="payment-totals"></div>
             <label class="payment-profit-input">Tahsilata düşen satış kârı
               <input type="number" step="0.01" inputmode="decimal" placeholder="Örn. 50">
             </label>
             <div class="payment-profit" aria-live="polite"></div>
           </div>
+          </details>
         <div id="cpTahsilatOzet" style="margin:8px 0 10px; padding:10px 12px; border:1px solid #334155; border-radius:10px; background:rgba(15,23,42,.45); font-size:12px; color:#cbd5e1; line-height:1.55;">
           <div>Mevcut Borç: <b id="cpMevcutBorc">0.00 $</b></div>
           <div>Bu İşlem Sonrası Kalan: <b id="cpKalanBorc">0.00 $</b></div>
@@ -1142,7 +1151,7 @@
     </div>
 
     <!-- TÜM HAREKETLER -->
-    <div class="card" style="margin-top:18px;">
+    <div class="card customer-finance" style="margin-top:18px;">
       <h3 style="margin-top:0;">📜 Tüm Hareketler</h3>
       <input id="cpHareketAra" placeholder="Hareket ara (ürün / açıklama / tür)" onkeyup="cpHareketAraFiltre()">
       <table class="mini-table">
@@ -1170,7 +1179,7 @@
 <script defer src="core.js"></script>
 <script defer src="stock-math.js?v=34"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="app.js?v=48.6"></script>
+<script defer src="app.js?v=48.7"></script>
 <script defer src="pwa.js?v=28"></script>
 <script>
   const calculatorFrame = document.getElementById('calculatorFrame');

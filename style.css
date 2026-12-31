@@ -2514,3 +2514,19 @@ body nav .nav-lbl { min-width: 0; }
     min-height: 44px;
   }
 }
+
+.private-summary { margin: 10px 0 16px; }
+.private-summary > summary { cursor:pointer; padding:12px; border:1px solid #405269; border-radius:8px; color:#b9e8da; font-weight:600; }
+.customer-profit-row { display:grid; grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); gap:12px; padding:14px; background:#14202e; border-radius:8px; margin-top:8px; }
+.customer-profit-row b { display:block; }
+.customer-profit-row span:last-child { font-weight:700; }
+
+#modalCariPanel.customer-private .customer-finance,
+#modalCariPanel.customer-private .private-summary,
+#modalCariPanel.customer-private .profit-private,
+#modalCariPanel.customer-private .profit-eye,
+#modalCariPanel.customer-private .mini-table :is(th,td):nth-child(5),
+#modalCariPanel.customer-private .total-line:has(#cpKarToplam) { display:none !important; }
+#modalCariPanel.customer-private .grid:has(.customer-finance) { grid-template-columns:1fr !important; }
+#cpBaslik { overflow-wrap:anywhere; }
+#modalCariPanel div:has(> #cpBaslik) { flex-wrap:wrap; gap:12px; padding-right:40px; }
