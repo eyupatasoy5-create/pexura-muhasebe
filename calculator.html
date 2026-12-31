@@ -194,8 +194,8 @@
 
         <div class="cart-entry">
           <div class="name-field">
-            <label for="cartName">Ürün Adı (İsteğe Bağlı)</label>
-            <div class="field"><input id="cartName" autocomplete="off" placeholder="Örn. Candy Case"></div>
+            <label for="cartName">Ürün adı</label>
+            <div class="field"><input id="cartName" list="cartProducts" autocomplete="off" placeholder="Ad veya kod"><datalist id="cartProducts"></datalist></div>
           </div>
           <div>
             <label for="cartQty">Adet</label>
@@ -256,6 +256,31 @@
   const rate=$('rate'), usd=$('usd'), rounding=$('rounding'), extra=$('extra'), amount=$('amount'), detail=$('detail'), status=$('status');
   const cartName=$('cartName'), cartQty=$('cartQty'), cartPrice=$('cartPrice'), cartStatus=$('cartStatus');
   const cartItems=$('cartItems'), cartMeta=$('cartMeta'), cartUsdTotal=$('cartUsdTotal'), cartTlTotal=$('cartTlTotal'), cartQtySummary=$('cartQtySummary'), cartRateDetail=$('cartRateDetail');
+  const productOptions = new Map();
+  let selectedProduct = null;
+  window.addEventListener('message', event => {
+    if(event.origin !== location.origin || event.source !== window.parent ||
+       event.data?.type !== 'pexura-products' || !Array.isArray(event.data.products)) return;
+    productOptions.clear();
+    const options = document.createDocumentFragment();
+    for(const product of event.data.products) {
+      const label = product.name + (product.code ? ' — ' + product.code : '');
+      const key = productOptions.has(label) ? label + ' (' + (productOptions.size + 1) + ')' : label;
+      productOptions.set(key, product);
+      options.append(new Option(key, key));
+    }
+    $('cartProducts').replaceChildren(options);
+  });
+  cartName.addEventListener('input', () => {
+    const product = productOptions.get(cartName.value);
+    if(product) {
+      cartPrice.value = String(product.price).replace('.', ',');
+    } else if(selectedProduct) {
+      cartPrice.value = '';
+    }
+    selectedProduct = product || null;
+  });
+
   let currentResult = 0;
   let cart = [];
 
@@ -348,11 +373,11 @@
     const q=parseNum(cartQty.value), p=parseNum(cartPrice.value);
     if(q<=0){cartStatus.textContent='Ürün adedini gir.'; cartQty.focus(); setTimeout(()=>cartStatus.textContent='',1800); return;}
     if(p<=0){cartStatus.textContent='Dolar birim fiyatını gir.'; cartPrice.focus(); setTimeout(()=>cartStatus.textContent='',1800); return;}
-    const name=cartName.value.trim();
+    const name=selectedProduct?.name || cartName.value.trim();
     cart.push({id:makeCartId(),name,qty:q,price:p});
     renderCart();
     cartStatus.textContent=`Eklendi: ${name || 'Ürün'} • ${fmt(q,Number.isInteger(q)?0:2)} adet × ${fmtUSD(p)}`;
-    cartName.value=''; cartQty.value='1'; cartPrice.value='';
+    selectedProduct=null; cartName.value=''; cartQty.value='1'; cartPrice.value='';
     cartPrice.focus();
     setTimeout(()=>cartStatus.textContent='',1400);
   }
@@ -397,7 +422,7 @@
     }
     if(e.key==='Escape'){
       const a=document.activeElement;
-      if(a===cartName || a===cartQty || a===cartPrice){e.preventDefault(); cartName.value=''; cartQty.value='1'; cartPrice.value=''; cartPrice.focus(); return;}
+      if(a===cartName || a===cartQty || a===cartPrice){e.preventDefault(); selectedProduct=null; cartName.value=''; cartQty.value='1'; cartPrice.value=''; cartPrice.focus(); return;}
       e.preventDefault(); clearUsd();
     }
   });

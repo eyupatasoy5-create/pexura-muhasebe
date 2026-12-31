@@ -2188,9 +2188,18 @@ window.editCari = (id) => {
 /* =========================================================
    ÜRÜNLER
 ========================================================= */
+function sendCalculatorProducts() {
+  const frame = document.getElementById('calculatorFrame');
+  const products = URUNLER.filter(u => (u.para_birimi || 'USD') === 'USD' && u.aktif !== false)
+    .map(u => ({name:u.ad, code:u.kod, price:toNum(u.satis_fiyat)}));
+  frame.contentWindow?.postMessage({type:'pexura-products', products}, location.origin);
+}
+document.getElementById('calculatorFrame').addEventListener('load', sendCalculatorProducts);
+
 async function fetchUrunler(){ 
   const { data } = await supa.from("urunler").select("*").order("ad"); 
-  URUNLER=data||[]; 
+  URUNLER=data||[];
+  sendCalculatorProducts();
 }
 
 function resetUrunForm() {
@@ -3028,7 +3037,6 @@ function customerPaymentHistory(customer, currency, editingId) {
   let paid = 0;
   let fees = 0;
   let uncertain = false;
-  const details = [];
   for(const h of rows) {
     if(h.tur === 'odeme') paid -= toNum(h.tutar);
     if(h.tur !== 'tahsilat') continue;
@@ -3041,9 +3049,8 @@ function customerPaymentHistory(customer, currency, editingId) {
     }
     const fee = toNum(match[1]);
     fees += fee;
-    details.push({date:h.tarih, fee, amount:toNum(h.tutar)});
   }
-  return {paid, fees, uncertain, details};
+  return {paid, fees, uncertain};
 }
 
 function customerSalesProfit(invoices, curr) {
@@ -3112,8 +3119,8 @@ function renderKomisyonOzet({tutarId, tipId, oranId, boxId, hesapId, turId}){
     totals.textContent = 'Tahsilatı ve komisyon oranını kontrol edin.';
     return;
   }
-  totals.innerHTML = info.brut ? row('Yeni tahsilat', info.brut) + row('Bu tahsilatın komisyonu', info.komisyon) +
-    row('Kasaya net geçen', info.net) : '';
+  totals.innerHTML = info.brut ? row('Yeni tahsilat', info.brut) + row('Kesinti (%' + info.oran + ')', info.komisyon) +
+    row('Net tahsilat', info.net) : '';
   const showProfit = (profit, fees) => {
     const net = Number((profit - fees).toFixed(2));
     const label = net < 0 ? 'Komisyon sonrası zarar' : 'Komisyon sonrası kâr';
@@ -3138,13 +3145,7 @@ function renderKomisyonOzet({tutarId, tipId, oranId, boxId, hesapId, turId}){
   const cari = CARILER.find(c => String(c.id) === String(customer));
   const opening = curr === 'TL' ? toNum(cari?.acilis_borc) - toNum(cari?.acilis_alacak) : 0;
   const balance = sales + opening - history.paid - info.brut;
-  totals.innerHTML += '<h3>Müşteri toplamı · ' + curr + '</h3>' + row('Satışlar − iadeler', sales) +
-    row('Önceki tahsilatlar − ödemeler', history.paid) + row('Kalan bakiye', balance) +
-    row('Önceki komisyonlar', history.fees) + row('Toplam komisyon', fees);
-  if(history.details.length) {
-    totals.innerHTML += '<details><summary>Geçmiş kesintiler</summary>' + history.details.map(h =>
-      row(escapeHtml(ymd(h.date)) + ' · ' + fmt(h.amount,curr),h.fee)).join('') + '</details>';
-  }
+  totals.innerHTML += row('Kalan bakiye', balance) + row('Toplam komisyon', fees);
   if(history.uncertain) {
     result.textContent = 'Bazı geçmiş kesintiler okunamadı. Kasa açıklamalarını kontrol edin.';
     return;
@@ -3160,7 +3161,7 @@ function renderKomisyonOzet({tutarId, tipId, oranId, boxId, hesapId, turId}){
   }
   const profit = summary.profit;
   showProfit(profit, fees);
-  result.insertAdjacentHTML('afterbegin','<small>Tüm satışlar · KDV hariç · Geçmiş ve yeni komisyonlar dahil</small>');
+
 }
 
 async function createKartKomisyonGider({info, tarih, cariId, aciklama, kaynak}){
