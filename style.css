@@ -2514,3 +2514,8 @@ body nav .nav-lbl { min-width: 0; }
     min-height: 44px;
   }
 }
+
+.invoice-picker { margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; }
+.profit-invoice { width:100%; max-height:210px; overflow:auto; }
+.commission-summary .profit-invoice label { display:flex; align-items:center; gap:10px; margin:0; padding:8px 0; overflow-wrap:anywhere; cursor:pointer; }
+.commission-summary .profit-invoice input { width:18px; height:18px; flex:none; margin:0; accent-color:#5ee0c0; }

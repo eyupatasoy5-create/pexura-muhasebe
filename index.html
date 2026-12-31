@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PEXURA Tech">
 
-  <link rel="stylesheet" href="style.css?v=48.4">
+  <link rel="stylesheet" href="style.css?v=48.5">
   
 
   <style>
@@ -757,9 +757,11 @@
           </div>
           <div id="kKomisyonOzet" class="commission-summary hide">
             <div class="payment-totals"></div>
-            <label>Satış faturası (kâr hesabı için)
-              <select class="profit-invoice"></select>
-            </label>
+            <div class="invoice-picker">
+              <div class="invoice-count"></div>
+              <button type="button" class="select-invoices">Tümünü seç</button>
+              <div class="profit-invoice"></div>
+            </div>
             <label class="payment-profit-input">Tahsilata düşen satış kârı
               <input type="number" step="0.01" inputmode="decimal" placeholder="Örn. 50">
             </label>
@@ -1127,9 +1129,11 @@
         </div>
         <div id="cpKomisyonOzet" class="commission-summary hide">
             <div class="payment-totals"></div>
-            <label>Satış faturası (kâr hesabı için)
-              <select class="profit-invoice"></select>
-            </label>
+            <div class="invoice-picker">
+              <div class="invoice-count"></div>
+              <button type="button" class="select-invoices">Tümünü seç</button>
+              <div class="profit-invoice"></div>
+            </div>
             <label class="payment-profit-input">Tahsilata düşen satış kârı
               <input type="number" step="0.01" inputmode="decimal" placeholder="Örn. 50">
             </label>
@@ -1176,7 +1180,7 @@
 <script defer src="core.js"></script>
 <script defer src="stock-math.js?v=34"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="app.js?v=48.4"></script>
+<script defer src="app.js?v=48.5"></script>
 <script defer src="pwa.js?v=28"></script>
 <script>
   const calculatorFrame = document.getElementById('calculatorFrame');
