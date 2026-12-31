@@ -409,15 +409,26 @@ body.force-desktop .row { flex-direction: row !important; }
 .muted { color: var(--text-muted); }
 
 .commission-summary{
-  margin: -4px 0 12px;
-  padding: 10px 12px;
-  border: 1px solid rgba(245, 158, 11, 0.35);
+  margin: 8px 0 12px;
+  padding: 14px;
+  border: 1px solid #405269;
   border-radius: 8px;
-  background: rgba(245, 158, 11, 0.08);
-  color: #fde68a;
-  font-size: 12px;
+  background: #14202e;
+  color: #eef3f8;
+  font-size: 14px;
   line-height: 1.55;
 }
+.commission-summary label { display:block; margin-top:12px; }
+.commission-summary input, .commission-summary select { width:100%; margin:4px 0 0; }
+.payment-totals > div:last-child, .payment-profit {
+  border-top:1px solid #405269;
+  margin-top:8px;
+  padding-top:8px;
+}
+.payment-profit small { color:#b5c5d6; }
+.payment-profit > div:last-child { font-weight:700; }
+.note-head { flex-wrap:wrap; overflow-wrap:anywhere; }
+.note-head .btn-group { display:flex; gap:8px; }
 
 /* --- Small tags/badges --- */
 .tag {

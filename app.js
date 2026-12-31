@@ -3029,18 +3029,68 @@ function renderKomisyonOzet({tutarId, tipId, oranId, boxId, hesapId, turId}){
     document.getElementById(oranId)?.value
   );
 
-  if(tur !== 'tahsilat' || info.brut <= 0 || info.oran <= 0){
-    box.classList.add('hide');
-    box.innerHTML = '';
-    return;
+  const select = box.querySelector('.profit-invoice');
+  const profitInput = box.querySelector('.payment-profit-input input');
+  const result = box.querySelector('.payment-profit');
+  const totals = box.querySelector('.payment-totals');
+  const customer = boxId === 'kKomisyonOzet' ? kCari.value : ACTIVE_CARI_ID;
+  const context = JSON.stringify([customer, hesap?.id, tur]);
+  if(box.dataset.context !== context || !info.brut) {
+    select.value = '';
+    profitInput.value = '';
+    box.dataset.context = context;
   }
-
-  box.classList.remove('hide');
-  box.innerHTML = `
-    <div>Brüt tahsilat: <b>${fmt(info.brut, curr)}</b></div>
-    <div>Kesinti/komisyon: <b>${fmt(info.komisyon, curr)}</b> (%${info.oran})</div>
-    <div>Kasaya/Banka hesabına net geçen: <b>${fmt(info.net, curr)}</b></div>
-  `;
+  box.classList.toggle('hide', tur !== 'tahsilat' || info.brut <= 0);
+  if(tur !== 'tahsilat' || info.brut <= 0) return;
+  const previous = select.value;
+  const invoices = FATURALAR.filter(f => customer && String(f.cari_id) === String(customer) &&
+    !f.iptal_edildi && normalizeTip(f.tip) === 'satis' && (f.para_birimi || 'USD') === curr);
+  select.replaceChildren(new Option('Satış kârını elle gir', ''));
+  for(const f of invoices) {
+    select.add(new Option((f.numara || 'Fatura') + ' · ' + formatTRDateTime(f.tarih) + ' · ' + fmt(f.genel_toplam,curr), f.id));
+  }
+  if(invoices.some(f => String(f.id) === previous)) select.value = previous;
+  const row = (label, value) => `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>${label}</span><b>${fmt(value,curr)}</b></div>`;
+  const refresh = () => {
+    const invoice = invoices.find(f => String(f.id) === select.value);
+    profitInput.parentElement.classList.toggle('hide', Boolean(invoice));
+    if(info.oran < 0 || info.oran > 100) {
+      totals.textContent = 'Komisyon oranı %0 ile %100 arasında olmalı.';
+      result.textContent = '';
+      return;
+    }
+    totals.innerHTML = row('Brüt tahsilat', info.brut) + row('Komisyon (%' + info.oran + ')', info.komisyon) +
+      row('Kasaya net geçen', info.net);
+    let profit;
+    if(invoice) {
+      const lines = TUM_KALEMLER.filter(l => l.fatura_id === invoice.id);
+      const gross = toNum(invoice.genel_toplam);
+      if(!lines.length || gross <= 0 || info.brut > gross || lines.some(l => l.alis_fiyat_snapshot == null ||
+        (l.para_birimi_snapshot && l.para_birimi_snapshot !== curr))) {
+        result.textContent = 'Fatura tutarını, maliyetlerini ve para birimini kontrol edin.';
+        return;
+      }
+      const margin = lines.reduce((sum,l) => sum + calcLineProfit(l.alis_fiyat_snapshot,l.birim_fiyat,l.miktar),0)
+        - toNum(invoice.iskonto_toplam);
+      profit = margin * info.brut / gross;
+    } else {
+      if(!profitInput.value || !profitInput.validity.valid) {
+        result.textContent = 'Kârı görmek için fatura seçin veya satış kârını girin.';
+        return;
+      }
+      profit = toNum(profitInput.value);
+    }
+    const net = Number((profit - info.komisyon).toFixed(2));
+    const label = net < 0 ? 'Komisyon sonrası zarar' : 'Komisyon sonrası kâr';
+    const profitRow = (title, value, key) => `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap">
+      <span>${title}</span><b>${privateNumber(boxId + key, title, fmt(value,curr))}</b></div>`;
+    result.innerHTML = '<small>' + (invoice ? 'KDV hariç · Tahsilat oranına göre · Bu işlemin komisyonu' : 'Girilen satış kârına göre') +
+      '</small>' + profitRow('Komisyon öncesi kâr', profit, ':before') +
+      '<div style="color:' + (net < 0 ? '#ffadb5' : '#82edca') + '">' + profitRow(label, Math.abs(net), ':after') + '</div>';
+  };
+  select.onchange = refresh;
+  profitInput.oninput = refresh;
+  refresh();
 }
 
 async function createKartKomisyonGider({info, tarih, cariId, aciklama, kaynak}){
@@ -3096,6 +3146,8 @@ document.getElementById('kEkleBtn').onclick = async ()=>{
     document.getElementById('kKomisyonOran')?.value
   );
 
+  if(kTur.value === 'tahsilat' && (komisyonInfo.oran < 0 || komisyonInfo.oran > 100))
+    return showToast('Komisyon oranı %0 ile %100 arasında olmalı.', 'warning');
   const payload = {
     user_id: USER.id,
     hesap_id: kHesap.value,
@@ -3202,7 +3254,9 @@ function renderHareketler(){
       if(!h) return;
       kHesap.value = h.hesap_id; kTur.value = h.tur; kTutar.value = h.tutar;
       kTarih.value = toDateTimeInputValue(h.tarih); kAciklama.value = h.aciklama;
-      if(h.cari_id) kCari.value = h.cari_id;
+      kCari.value = h.cari_id || '';
+      kKomisyonOran.value = h.aciklama?.match(/komisyonu: %([\d.]+)/)?.[1] || '0';
+      kTutar.dispatchEvent(new Event('input'));
       EDIT_HAREKET_ID = h.id;
       const saveBtn = document.getElementById('kEkleBtn');
       saveBtn.textContent = "Hareketi Güncelle";
@@ -3613,123 +3667,171 @@ function notesLocalKey(){
   return USER?.id ? `${NOTES_KEY}_${USER.id}` : NOTES_KEY;
 }
 
-function readLocalNotes(){
-  const legacy = readLocalJson(NOTES_KEY, []);
-  const scoped = USER?.id ? readLocalJson(notesLocalKey(), []) : [];
-  const combined = [
-    ...(Array.isArray(scoped) ? scoped : []),
-    ...(Array.isArray(legacy) ? legacy : [])
-  ];
-  const unique = new Map();
-  combined.forEach(note=>{
-    if(!note || typeof note !== 'object') return;
-    const id = note.id || crypto.randomUUID();
-    if(unique.has(String(id))) return;
-    unique.set(String(id), {
-      id,
-      title: note.title || 'Not',
-      text: note.text ?? note.content ?? '',
-      created_at: note.created_at || note.createdAt || new Date().toISOString(),
-      updated_at: note.updated_at || note.updatedAt || null
-    });
-  });
-  return [...unique.values()].sort((a,b)=>appDateMs(b.created_at)-appDateMs(a.created_at));
+let editingNoteId = null;
+let noteQueue = Promise.resolve();
+
+function queueNoteTask(task){
+  const next = noteQueue.then(task);
+  noteQueue = next.catch(() => {});
+  return next;
 }
 
 function cacheNotes(){
-  writeLocalJson(notesLocalKey(), NOTES);
+  return writeLocalJson(notesLocalKey(), NOTES);
 }
 
 function notesDeletedKey(){
-  return `${NOTES_KEY}_deleted_${USER?.id || 'guest'}`;
+  return `${NOTES_KEY}_deleted_${USER.id}`;
 }
 
 function readDeletedNoteIds(){
-  const ids=readLocalJson(notesDeletedKey(),[]);
-  return Array.isArray(ids)?ids.map(String):[];
+  const ids = readLocalJson(notesDeletedKey(), []);
+  return Array.isArray(ids) ? ids.map(String) : [];
 }
 
-async function fetchNotes(){
-  const localNotes = readLocalNotes();
-  if(!USER){ NOTES = localNotes; return; }
-  try{
-    const deletedIds=readDeletedNoteIds();
-    if(deletedIds.length){
-      const deletion=await supa.from('kullanici_notlari').delete().in('id',deletedIds);
-      if(!deletion.error) writeLocalJson(notesDeletedKey(),[]);
-    }
-    const { data, error } = await supa.from('kullanici_notlari').select('id,title,content,created_at,updated_at').order('created_at',{ascending:false});
-    if(error) throw error;
-    const hiddenIds=new Set(readDeletedNoteIds());
-    NOTES = (data || []).filter(n=>!hiddenIds.has(String(n.id))).map(n=>({id:n.id,title:n.title,text:n.content,created_at:n.created_at,updated_at:n.updated_at}));
-
-    // Önceki sürümde tarayıcıda kalan notları bir kez hesaba taşı.
-    const remoteIds = new Set(NOTES.map(n=>String(n.id)));
-    const pending = localNotes.filter(n=>n?.id && !remoteIds.has(String(n.id)));
-    if(pending.length){
-      const rows = pending.map(n=>({id:n.id,user_id:USER.id,title:n.title||'Not',content:n.text||'',created_at:n.created_at||new Date().toISOString()}));
-      const migrated = await supa.from('kullanici_notlari').upsert(rows,{onConflict:'id'});
-      if(!migrated.error) NOTES = [...pending,...NOTES].sort((a,b)=>appDateMs(b.created_at)-appDateMs(a.created_at));
-    }
-    cacheNotes();
-  }catch(error){
-    NOTES = localNotes;
-    console.warn('Kalıcı not servisine ulaşılamadı; yerel kopya kullanılıyor:',error?.message||error);
-  }
+async function syncNoteDeletes(){
+  const ids = readDeletedNoteIds();
+  if(!ids.length) return;
+  const { error } = await supa.from('kullanici_notlari').delete()
+    .eq('user_id', USER.id).in('id', ids);
+  if(error) throw error;
+  writeLocalJson(notesDeletedKey(), []);
 }
 
-window.saveNote = async () => {
-  const title = (document.getElementById('noteTitle')?.value || '').trim();
-  const text = (document.getElementById('noteText')?.value || '').trim();
-  if(!title && !text) return showToast("Not bos olamaz.", "warning");
-  if(!USER) return showToast('Not kaydetmek için önce giriş yapın.','warning');
-  const note = { id: crypto.randomUUID(), title: title || 'Not', text, created_at: new Date().toISOString() };
-  const { error } = await supa.from('kullanici_notlari').insert({id:note.id,user_id:USER.id,title:note.title,content:note.text,created_at:note.created_at});
-  if(error){
-    NOTES.unshift(note); cacheNotes(); renderNotes();
-    return showToast('Not cihazda saklandı ancak sunucuya kaydedilemedi. Notlar migration dosyasını uygulayın.','warning');
-  }
-  NOTES.unshift(note); cacheNotes();
+function fetchNotes(){
+  if(!USER) return;
+  return queueNoteTask(async () => {
+    const cached = readLocalJson(notesLocalKey(), []);
+    const deleted = new Set(readDeletedNoteIds());
+    const local = Array.isArray(cached) ? cached.filter(n => n && !deleted.has(String(n.id))) : [];
+    NOTES = local;
+    try {
+      await syncNoteDeletes();
+      const rows = await fetchPagedRows(first => supa.from('kullanici_notlari')
+        .select('id,title,content,created_at,updated_at', first ? {count:'exact'} : {})
+        .eq('user_id', USER.id).order('id'));
+      const remote = new Map(rows.filter(n => !deleted.has(String(n.id))).map(n => [
+        n.id, {id:n.id, title:n.title, text:n.content, created_at:n.created_at, updated_at:n.updated_at}
+      ]));
+      // Only unsent creations may be uploaded. A missing synced note was deleted elsewhere.
+      for(const note of local.filter(n => n.pending && !remote.has(n.id))){
+        const {error} = await insertNote(note);
+        if(!error) delete note.pending;
+        remote.set(note.id, note);
+      }
+      NOTES = [...remote.values()].sort((a,b) => appDateMs(b.created_at) - appDateMs(a.created_at));
+      cacheNotes();
+    } catch(error) {
+      console.warn('Notlar eşitlenemedi:', error.message);
+    }
+    renderNotes();
+  });
+}
+
+function insertNote(note){
+  return supa.from('kullanici_notlari').insert({
+    id:note.id, user_id:USER.id, title:note.title, content:note.text, created_at:note.created_at
+  });
+}
+
+window.resetNoteEditor = () => {
+  editingNoteId = null;
   document.getElementById('noteTitle').value = '';
   document.getElementById('noteText').value = '';
-  renderNotes();
-  showToast("Not kalıcı olarak kaydedildi.", "success");
+  document.getElementById('saveNoteButton').textContent = 'Notu Kaydet';
+  document.getElementById('cancelNoteEdit').classList.add('hide');
 };
 
-window.deleteNote = async (id) => {
-  if(!confirm("Not silinsin mi?")) return;
-  NOTES = NOTES.filter(n => String(n.id) !== String(id));
-  cacheNotes();
-  renderNotes();
-  if(USER){
-    const { error } = await supa.from('kullanici_notlari').delete().eq('id',id);
-    if(error){
-      const pending=new Set(readDeletedNoteIds()); pending.add(String(id));
-      writeLocalJson(notesDeletedKey(),[...pending]);
-      return showToast('Not silindi; sunucu bağlantısı gelince silme işlemi eşitlenecek.','warning');
-    }
+window.saveNote = async () => {
+  if(!USER) return showToast('Önce giriş yapın.', 'warning');
+  const title = document.getElementById('noteTitle').value.trim();
+  const text = document.getElementById('noteText').value.trim();
+  if(!title && !text) return showToast('Not boş olamaz.', 'warning');
+  const button = document.getElementById('saveNoteButton');
+  if(button.disabled) return;
+  button.disabled = true;
+  const id = editingNoteId;
+  try {
+    await queueNoteTask(async () => {
+      const now = new Date().toISOString();
+      const note = {id:id || crypto.randomUUID(), title:title || 'Not', text, created_at:now};
+      if(id){
+        const original = NOTES.find(n => n.id === id);
+        if(!original) throw new Error('Not artık mevcut değil.');
+        const {data,error} = await supa.from('kullanici_notlari')
+          .update({title:note.title, content:text, updated_at:now})
+          .eq('user_id',USER.id).eq('id',id).select('id').maybeSingle();
+        if(error) throw error;
+        if(!data) throw new Error('Not bulunamadı. Listeyi yenileyin.');
+        Object.assign(original, {title:note.title, text, updated_at:now});
+      } else {
+        const {error} = await insertNote(note);
+        if(error) note.pending = true;
+        NOTES.unshift(note);
+      }
+      cacheNotes();
+      renderNotes();
+      window.resetNoteEditor();
+      showToast(note.pending ? 'Not cihazda saklandı. Bağlantı gelince eşitlenecek.' :
+        id ? 'Not güncellendi.' : 'Not kaydedildi.', note.pending ? 'warning' : 'success');
+    });
+  } catch(error) {
+    showToast(error.message || 'Not kaydedilemedi.', 'error');
+  } finally {
+    button.disabled = false;
   }
-  showToast('Not silindi.','success');
 };
+
+window.deleteNote = async id => {
+  if(!USER || !confirm('Not kalıcı olarak silinsin mi?')) return;
+  await queueNoteTask(async () => {
+    const ids = new Set(readDeletedNoteIds());
+    ids.add(String(id));
+    if(!writeLocalJson(notesDeletedKey(), [...ids])) return;
+    NOTES = NOTES.filter(n => n.id !== id);
+    cacheNotes();
+    if(editingNoteId === id) window.resetNoteEditor();
+    renderNotes();
+    try {
+      await syncNoteDeletes();
+      showToast('Not silindi.', 'success');
+    } catch(error) {
+      showToast('Silme işlemi bağlantı gelince eşitlenecek.', 'warning');
+    }
+  });
+};
+
+window.addEventListener('online', () => { if(USER) void fetchNotes(); });
+document.getElementById('notesList').addEventListener('click', event => {
+  const button = event.target.closest('[data-note-id]');
+  if(!button || document.getElementById('saveNoteButton').disabled) return;
+  const note = NOTES.find(n => n.id === button.dataset.noteId);
+  if(!note) return;
+  if(button.dataset.action === 'delete') return window.deleteNote(note.id);
+  editingNoteId = note.id;
+  const title = document.getElementById('noteTitle');
+  title.value = note.title;
+  document.getElementById('noteText').value = note.text;
+  document.getElementById('saveNoteButton').textContent = 'Değişiklikleri Kaydet';
+  document.getElementById('cancelNoteEdit').classList.remove('hide');
+  title.focus();
+});
 
 function renderNotes(){
   const box = document.getElementById('notesList');
-  if(!box) return;
-  const notes = NOTES;
-  if(!notes.length){
-    box.innerHTML = `<div class="muted">Henuz not yok.</div>`;
-    return;
-  }
-  box.innerHTML = notes.map(n => `
+  box.innerHTML = NOTES.map(n => `
     <div class="note-item">
       <div class="note-head">
         <strong>${escapeHtml(n.title || 'Not')}</strong>
-        <button class="danger" type="button" onclick="deleteNote('${n.id}')">Sil</button>
+        <div class="btn-group">
+          <button type="button" data-action="edit" data-note-id="${escapeHtml(n.id)}">Düzenle</button>
+          <button type="button" class="danger" data-action="delete" data-note-id="${escapeHtml(n.id)}">Sil</button>
+        </div>
       </div>
-      <div class="muted">${formatTRDateTime(n.created_at)}</div>
+      <div class="muted">${n.pending ? 'Eşitleme bekliyor' : n.updated_at ? 'Güncellendi · ' + formatTRDateTime(n.updated_at) : formatTRDateTime(n.created_at)}</div>
       <p>${escapeHtml(n.text || '').replace(/\n/g, '<br>')}</p>
     </div>
-  `).join('');
+  `).join('') || '<div class="muted">Henüz not yok.</div>';
 }
 
 function addCurrency(map, curr, amount){
@@ -4103,7 +4205,7 @@ document.querySelectorAll(".navbtn").forEach(b => {
   if(_kKomisyon) _kKomisyon.value = "0";
   if(_cpKomisyon) _cpKomisyon.value = "0";
 })();
-['kTutar','kOdemeTipi','kKomisyonOran','kHesap','kTur'].forEach(id => {
+['kCari','kTutar','kOdemeTipi','kKomisyonOran','kHesap','kTur'].forEach(id => {
   const el = document.getElementById(id);
   if(!el) return;
   const refresh = () => renderKomisyonOzet({tutarId:'kTutar', tipId:'kOdemeTipi', oranId:'kKomisyonOran', boxId:'kKomisyonOzet', hesapId:'kHesap', turId:'kTur'});
@@ -4353,6 +4455,8 @@ window.cpFinansIsle = async () => {
     document.getElementById('cpOdemeTipi')?.value,
     document.getElementById('cpKomisyonOran')?.value
   );
+  if(tur === 'tahsilat' && (komisyonInfo.oran < 0 || komisyonInfo.oran > 100))
+    return showToast('Komisyon oranı %0 ile %100 arasında olmalı.', 'warning');
   if(tutar <= 0) return showToast("Geçerli bir tutar girin", "warning");
 
   const cari = CARILER.find(c => c.id == ACTIVE_CARI_ID);

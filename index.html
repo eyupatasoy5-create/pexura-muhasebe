@@ -12,7 +12,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="PEXURA Tech">
 
-  <link rel="stylesheet" href="style.css?v=48.1">
+  <link rel="stylesheet" href="style.css?v=48.4">
   
 
   <style>
@@ -753,9 +753,18 @@
               <option value="nakit">Nakit / Havale</option>
               <option value="kart">Kredi Kartı</option>
             </select>
-            <input id="kKomisyonOran" type="number" step="0.01" min="0" value="0" placeholder="Kesinti / komisyon %"/>
+            <input id="kKomisyonOran" type="number" max="100" step="0.01" min="0" value="0" placeholder="Kesinti / komisyon %"/>
           </div>
-          <div id="kKomisyonOzet" class="commission-summary hide"></div>
+          <div id="kKomisyonOzet" class="commission-summary hide">
+            <div class="payment-totals"></div>
+            <label>Satış faturası (kâr hesabı için)
+              <select class="profit-invoice"></select>
+            </label>
+            <label class="payment-profit-input">Tahsilata düşen satış kârı
+              <input type="number" step="0.01" inputmode="decimal" placeholder="Örn. 50">
+            </label>
+            <div class="payment-profit" aria-live="polite"></div>
+          </div>
           <input id="kTarih" type="datetime-local"/>
           <select id="kCari"></select>
           <input id="kAciklama" placeholder="Açıklama"/>
@@ -861,9 +870,10 @@
         <div class="card" style="grid-column: span 4;">
           <h2>Not Ekle</h2>
           <p class="muted" style="margin-top:-6px;font-size:12px;line-height:1.5;">Notlar hesabınıza kaydedilir ve siz silene kadar korunur.</p>
-          <input id="noteTitle" placeholder="Baslik">
+          <input id="noteTitle" placeholder="Başlık">
           <textarea id="noteText" placeholder="Not yaz..." rows="8"></textarea>
-          <button class="primary" type="button" onclick="saveNote()" style="width:100%; margin-top:10px;">Notu Kaydet</button>
+          <button class="primary" type="button" id="saveNoteButton" onclick="saveNote()" style="width:100%; margin-top:10px;">Notu Kaydet</button>
+          <button type="button" class="hide" id="cancelNoteEdit" onclick="resetNoteEditor()">Vazgeç</button>
         </div>
         <div class="card" style="grid-column: span 8;">
           <h2>Not Defteri</h2>
@@ -1112,10 +1122,19 @@
           </div>
           <div>
             <label>Kesinti / Komisyon %</label>
-            <input id="cpKomisyonOran" type="number" step="0.01" min="0" value="0" placeholder="0">
+            <input id="cpKomisyonOran" type="number" max="100" step="0.01" min="0" value="0" placeholder="0">
           </div>
         </div>
-        <div id="cpKomisyonOzet" class="commission-summary hide"></div>
+        <div id="cpKomisyonOzet" class="commission-summary hide">
+            <div class="payment-totals"></div>
+            <label>Satış faturası (kâr hesabı için)
+              <select class="profit-invoice"></select>
+            </label>
+            <label class="payment-profit-input">Tahsilata düşen satış kârı
+              <input type="number" step="0.01" inputmode="decimal" placeholder="Örn. 50">
+            </label>
+            <div class="payment-profit" aria-live="polite"></div>
+          </div>
         <div id="cpTahsilatOzet" style="margin:8px 0 10px; padding:10px 12px; border:1px solid #334155; border-radius:10px; background:rgba(15,23,42,.45); font-size:12px; color:#cbd5e1; line-height:1.55;">
           <div>Mevcut Borç: <b id="cpMevcutBorc">0.00 $</b></div>
           <div>Bu İşlem Sonrası Kalan: <b id="cpKalanBorc">0.00 $</b></div>
@@ -1157,7 +1176,7 @@
 <script defer src="core.js"></script>
 <script defer src="stock-math.js?v=34"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script defer src="app.js?v=48.3"></script>
+<script defer src="app.js?v=48.4"></script>
 <script defer src="pwa.js?v=28"></script>
 <script>
   const calculatorFrame = document.getElementById('calculatorFrame');
