@@ -133,6 +133,9 @@
     .actions,.cart-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
     .actions button,.cart-actions button { padding-inline:8px; }
   }
+  .customer-sale { margin-top:18px; padding-top:16px; border-top:1px solid var(--line); }
+  .customer-sale button { width:100%; margin-top:10px; }
+  #saleStatus { margin-top:8px; color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -245,7 +248,12 @@
           <button class="primary" id="copyCartBtn" type="button">Sepet Toplamını Kopyala</button>
           <button class="danger" id="clearCartBtn" type="button">Sepeti Temizle</button>
         </div>
-        <div class="help">Her ürünü <b>adet + dolar birim fiyatı</b> ile sepete ekle. 20–30 ürün birikebilir. Sepetin dolar toplamı ve soldaki satış kuruna göre TL genel toplamı otomatik hesaplanır. Satış kuru değişirse bütün sepetin TL toplamı anında yenilenir.</div>
+        <div class="customer-sale">
+          <label for="saleCustomer">Müşteri</label>
+          <select id="saleCustomer"><option value="">Müşteri seçin</option></select>
+          <button id="saveSale" type="button" class="primary" disabled>Müşteriye satış kaydet</button>
+          <div id="saleStatus" role="status">Müşteri seçmek için giriş yapın.</div>
+        </div>
       </section>
     </div>
   </div>
@@ -261,6 +269,12 @@
   window.addEventListener('message', event => {
     if(event.origin !== location.origin || event.source !== window.parent ||
        event.data?.type !== 'pexura-products' || !Array.isArray(event.data.products)) return;
+    const customer = $('saleCustomer');
+    const previous = customer.value;
+    customer.replaceChildren(new Option('Müşteri seçin', ''));
+    for(const entry of event.data.customers || []) customer.add(new Option(entry.name,entry.id));
+    if([...customer.options].some(option => option.value === previous)) customer.value = previous;
+    updateSaleButton();
     productOptions.clear();
     const options = document.createDocumentFragment();
     for(const product of event.data.products) {
@@ -367,14 +381,49 @@
     cartQtySummary.textContent=`Toplam ${fmt(totalQty,Number.isInteger(totalQty)?0:2)} adet`;
     cartRateDetail.textContent=r>0?`${fmt(usdTotal,2)} $ × ${fmt(r,4)} TL satış kuru`:'Soldaki satış kurunu gir';
     saveCart();
+    updateSaleButton();
   }
+
+  const saleCustomer = $('saleCustomer');
+  const saveSale = $('saveSale');
+  const saleStatus = $('saleStatus');
+  let saving = false;
+  function updateSaleButton(){
+    saveSale.disabled = saving || !saleCustomer.value || !cart.length || cart.some(item => !item.productId);
+    if(saving) return;
+    saleStatus.textContent = saleCustomer.options.length === 1 ? 'Müşteri listesi için giriş yapın.' :
+      cart.some(item => !item.productId) ? 'Kayıt için ürünleri listeden seçerek sepete ekleyin.' :
+      'Sepet tek USD faturası olarak müşteri hesabına eklenir.';
+  }
+  saleCustomer.onchange = updateSaleButton;
+  saveSale.onclick = async () => {
+    if(saveSale.disabled) return;
+    const name = saleCustomer.selectedOptions[0].text;
+    if(!confirm(name + ' · ' + cartUsdTotal.textContent + ' satış olarak kaydedilsin mi?')) return;
+    saving = true;
+    saveSale.disabled = true;
+    saleStatus.textContent = 'Kaydediliyor…';
+    const submitted = cart.slice();
+    try {
+      const number = await window.parent.saveCalculatorSale(saleCustomer.value, submitted);
+      cart = cart.filter(item => !submitted.includes(item));
+      saleCustomer.value = '';
+      renderCart();
+      saleStatus.textContent = name + ' · ' + number + ' numaralı satış kaydedildi.';
+    } catch(error) {
+      saleStatus.textContent = error.message || 'Satış kaydedilemedi.';
+    } finally {
+      saving = false;
+      saveSale.disabled = !saleCustomer.value || !cart.length || cart.some(item => !item.productId);
+    }
+  };
 
   function addCartItem(){
     const q=parseNum(cartQty.value), p=parseNum(cartPrice.value);
     if(q<=0){cartStatus.textContent='Ürün adedini gir.'; cartQty.focus(); setTimeout(()=>cartStatus.textContent='',1800); return;}
     if(p<=0){cartStatus.textContent='Dolar birim fiyatını gir.'; cartPrice.focus(); setTimeout(()=>cartStatus.textContent='',1800); return;}
     const name=selectedProduct?.name || cartName.value.trim();
-    cart.push({id:makeCartId(),name,qty:q,price:p});
+    cart.push({id:makeCartId(),productId:selectedProduct?.id,name,qty:q,price:p});
     renderCart();
     cartStatus.textContent=`Eklendi: ${name || 'Ürün'} • ${fmt(q,Number.isInteger(q)?0:2)} adet × ${fmtUSD(p)}`;
     selectedProduct=null; cartName.value=''; cartQty.value='1'; cartPrice.value='';

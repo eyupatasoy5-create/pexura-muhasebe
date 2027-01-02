@@ -1979,7 +1979,8 @@ window.downloadCariPanelKasaPdf = async (hareketId) => {
 ========================================================= */
 async function fetchCariler(){ 
   const { data } = await supa.from("cariler").select("*").order("ad"); 
-  CARILER = data||[]; 
+  CARILER = data||[];
+  sendCalculatorProducts();
 }
 
 function resetCariForm() {
@@ -2191,8 +2192,10 @@ window.editCari = (id) => {
 function sendCalculatorProducts() {
   const frame = document.getElementById('calculatorFrame');
   const products = URUNLER.filter(u => (u.para_birimi || 'USD') === 'USD' && u.aktif !== false)
-    .map(u => ({name:u.ad, code:u.kod, price:toNum(u.satis_fiyat)}));
-  frame.contentWindow?.postMessage({type:'pexura-products', products}, location.origin);
+    .map(u => ({id:u.id, name:u.ad, code:u.kod, price:toNum(u.satis_fiyat)}));
+  const customers = USER && USER_ROLE === 'admin' ? getActiveCariler()
+    .filter(c => c.tur === 'musteri').map(c => ({id:c.id, name:c.ad})) : [];
+  frame.contentWindow?.postMessage({type:'pexura-products', products, customers}, location.origin);
 }
 document.getElementById('calculatorFrame').addEventListener('load', sendCalculatorProducts);
 
@@ -4469,6 +4472,51 @@ window.cpSepetSil = (i)=>{
   renderCpSepet();
 };
 
+async function saveQuickInvoice(customerId, items, tip, pb, total) {
+  const numara = await getAutoFaturaNo();
+
+  // Hızlı satışta da fatura, satırlar ve stok tek veritabanı işlemiyle yazılır.
+  // Böylece bağlantı kesilse bile fatura ile stok birbirinden kopmaz.
+  const payload={id:null,tip,cari_id:customerId,tarih:nowLocalDTWithSeconds(),numara,
+    ara_toplam:total,kdv_toplam:0,iskonto_toplam:0,genel_toplam:total,para_birimi:pb,
+    vade_tarihi:null,kur:1,odenen_tutar:0,odeme_durumu:'Odenmedi'};
+  const lines=items.map(s=>({urun_id:s.urun_id,miktar:toNum(s.miktar),birim_fiyat:toNum(s.birim_fiyat),
+    kdv_oran:toNum(s.kdv_oran),satir_tutar:toNum(s.satir_tutar),urun_kod:s.urun_kod||'',urun_ad:s.urun_ad||'',
+    alis_snapshot:toNum(s.alis_snapshot),satis_snapshot:toNum(s.satis_snapshot),para_birimi:s.para_birimi||pb,iskonto_oran:0,iskonto_tutar:0}));
+  const {data,error}=await supa.rpc('save_invoice_transaction',{p_invoice:payload,p_lines:lines});
+  if(error) throw error;
+  return {id:data, numara};
+
+}
+
+let calculatorSaving = false;
+window.saveCalculatorSale = async (customerId, cart) => {
+  if(calculatorSaving) throw new Error('Satış kaydediliyor.');
+  if(!USER || USER_ROLE !== 'admin') throw new Error('Satış için yönetici hesabıyla giriş yapın.');
+  const customer = getActiveCariler().find(c => c.id === customerId && c.tur === 'musteri');
+  if(!customer || !cart.length) throw new Error('Müşteri ve ürün seçin.');
+  const items = cart.map(item => {
+    const product = getUrunById(item.productId);
+    if(!product || product.aktif === false || (product.para_birimi || 'USD') !== 'USD')
+      throw new Error('Ürün listesinden seçim yapın: ' + (item.name || 'İsimsiz ürün'));
+    if(!Number.isSafeInteger(item.qty) || item.qty <= 0 || !Number.isFinite(item.price) || item.price <= 0)
+      throw new Error('Adet ve fiyatı kontrol edin.');
+    return {urun_id:product.id, urun_ad:product.ad, urun_kod:product.kod,
+      miktar:item.qty, birim_fiyat:item.price, satir_tutar:Number((item.qty * item.price).toFixed(2)),
+      alis_snapshot:product.alis_fiyat, satis_snapshot:item.price, kdv_oran:0, para_birimi:'USD'};
+  });
+  if(!validateSaleStock(items)) throw new Error('Stok yetersiz. Sepeti kontrol edin.');
+  const total = Number(items.reduce((sum,item) => sum + item.satir_tutar,0).toFixed(2));
+  calculatorSaving = true;
+  try {
+    const invoice = await saveQuickInvoice(customer.id, items, 'satis', 'USD', total);
+    void fetchAll().catch(() => showToast('Satış kaydedildi. Listeleri yenilemek için sayfayı yenileyin.', 'warning'));
+    return invoice.numara;
+  } finally {
+    calculatorSaving = false;
+  }
+};
+
 window.cpSatisiTamamla = async ()=>{
   if(!ACTIVE_CARI_ID) return;
   if(CP_SEPET.length===0) return showToast("Sepet boş","warning");
@@ -4482,19 +4530,11 @@ window.cpSatisiTamamla = async ()=>{
   const total = CP_SEPET.reduce((a,b)=>a+b.satir_tutar,0);
   const oncekiBakiye = hesaplaBakiye(ACTIVE_CARI_ID);
 
-  const numara = await getAutoFaturaNo();
-
-  // Hızlı satışta da fatura, satırlar ve stok tek veritabanı işlemiyle yazılır.
-  // Böylece bağlantı kesilse bile fatura ile stok birbirinden kopmaz.
-  const payload={id:null,tip,cari_id:ACTIVE_CARI_ID,tarih:nowLocalDTWithSeconds(),numara,
-    ara_toplam:total,kdv_toplam:0,iskonto_toplam:0,genel_toplam:total,para_birimi:pb,
-    vade_tarihi:null,kur:1,odenen_tutar:0,odeme_durumu:'Odenmedi'};
-  const lines=CP_SEPET.map(s=>({urun_id:s.urun_id,miktar:toNum(s.miktar),birim_fiyat:toNum(s.birim_fiyat),
-    kdv_oran:toNum(s.kdv_oran),satir_tutar:toNum(s.satir_tutar),urun_kod:s.urun_kod||'',urun_ad:s.urun_ad||'',
-    alis_snapshot:toNum(s.alis_snapshot),satis_snapshot:toNum(s.satis_snapshot),para_birimi:s.para_birimi||pb,iskonto_oran:0,iskonto_tutar:0}));
-  const {error}=await supa.rpc('save_invoice_transaction',{p_invoice:payload,p_lines:lines});
-  if(error) return showToast(error.message,'error');
-
+  try {
+    await saveQuickInvoice(ACTIVE_CARI_ID, CP_SEPET, tip, pb, total);
+  } catch(error) {
+    return showToast(error.message,'error');
+  }
   const yeniBakiye = tip === 'iade' ? oncekiBakiye - total : oncekiBakiye + total;
   showToast(`${tip === 'iade' ? 'İade' : 'Satış'} tamamlandı. Yeni borç: ${fmt(yeniBakiye, pb)}`,"success");
   CP_SEPET=[]; renderCpSepet();

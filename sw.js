@@ -1,12 +1,12 @@
-const CACHE_NAME = 'pexura-v48-9';
+const CACHE_NAME = 'pexura-v49-0';
 const ASSETS = [
   './',
   './index.html',
-  './calculator.html?v=48.9',
-  './style.css?v=48.9',
+  './calculator.html?v=49.0',
+  './style.css?v=49.0',
   './core.js',
   './stock-math.js?v=34',
-  './app.js?v=48.9',
+  './app.js?v=49.0',
   './pwa.js?v=28',
   './manifest.json',
   './icon.svg'
