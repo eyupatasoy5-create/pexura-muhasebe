@@ -249,6 +249,8 @@
           <button class="danger" id="clearCartBtn" type="button">Sepeti Temizle</button>
         </div>
         <div class="customer-sale">
+          <label for="customerSearch">Müşteri ara</label>
+          <input id="customerSearch" type="search" autocomplete="off" placeholder="Ad veya telefon" style="font-size:16px;margin-bottom:8px">
           <label for="saleCustomer">Müşteri</label>
           <select id="saleCustomer"><option value="">Müşteri seçin</option></select>
           <button id="saveSale" type="button" class="primary" disabled>Müşteriye satış kaydet</button>
@@ -269,12 +271,8 @@
   window.addEventListener('message', event => {
     if(event.origin !== location.origin || event.source !== window.parent ||
        event.data?.type !== 'pexura-products' || !Array.isArray(event.data.products)) return;
-    const customer = $('saleCustomer');
-    const previous = customer.value;
-    customer.replaceChildren(new Option('Müşteri seçin', ''));
-    for(const entry of event.data.customers || []) customer.add(new Option(entry.name,entry.id));
-    if([...customer.options].some(option => option.value === previous)) customer.value = previous;
-    updateSaleButton();
+    customers = event.data.customers || [];
+    filterCustomers(false);
     productOptions.clear();
     const options = document.createDocumentFragment();
     for(const product of event.data.products) {
@@ -385,13 +383,37 @@
   }
 
   const saleCustomer = $('saleCustomer');
+  const customerSearch = $('customerSearch');
+  let customers = [];
+  function filterCustomers(searching) {
+    const query = customerSearch.value.trim().toLocaleLowerCase('tr-TR');
+    const digits = query.replace(/\D/g,'');
+    const matches = customers.filter(entry =>
+      entry.name.toLocaleLowerCase('tr-TR').includes(query) ||
+      (digits && /^[\d+() .-]+$/.test(query) && String(entry.phone || '').replace(/\D/g,'').includes(digits))
+    );
+    const previous = saleCustomer.value;
+    saleCustomer.replaceChildren(new Option(matches.length ? 'Müşteri seçin' : 'Sonuç yok', ''));
+    for(const entry of matches) saleCustomer.add(new Option(entry.name,entry.id));
+    if(searching && query && matches.length === 1) saleCustomer.value = matches[0].id;
+    else if(!searching && matches.some(entry => entry.id === previous)) saleCustomer.value = previous;
+    updateSaleButton();
+  }
+  customerSearch.oninput = () => filterCustomers(true);
+  customerSearch.onkeydown = event => {
+    if(event.key === 'Enter') {
+      event.preventDefault();
+      event.stopPropagation();
+      (saleCustomer.value ? saveSale : saleCustomer).focus();
+    }
+  };
   const saveSale = $('saveSale');
   const saleStatus = $('saleStatus');
   let saving = false;
   function updateSaleButton(){
     saveSale.disabled = saving || !saleCustomer.value || !cart.length || cart.some(item => !item.productId);
     if(saving) return;
-    saleStatus.textContent = saleCustomer.options.length === 1 ? 'Müşteri listesi için giriş yapın.' :
+    saleStatus.textContent = !customers.length ? 'Müşteri listesi için giriş yapın.' : saleCustomer.options.length === 1 ? 'Müşteri bulunamadı.' :
       cart.some(item => !item.productId) ? 'Kayıt için ürünleri listeden seçerek sepete ekleyin.' :
       'Sepet tek USD faturası olarak müşteri hesabına eklenir.';
   }
@@ -407,7 +429,8 @@
     try {
       const number = await window.parent.saveCalculatorSale(saleCustomer.value, submitted);
       cart = cart.filter(item => !submitted.includes(item));
-      saleCustomer.value = '';
+      customerSearch.value = '';
+      filterCustomers(true);
       renderCart();
       saleStatus.textContent = name + ' · ' + number + ' numaralı satış kaydedildi.';
     } catch(error) {

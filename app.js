@@ -2194,7 +2194,7 @@ function sendCalculatorProducts() {
   const products = URUNLER.filter(u => (u.para_birimi || 'USD') === 'USD' && u.aktif !== false)
     .map(u => ({id:u.id, name:u.ad, code:u.kod, price:toNum(u.satis_fiyat)}));
   const customers = USER && USER_ROLE === 'admin' ? getActiveCariler()
-    .filter(c => c.tur === 'musteri').map(c => ({id:c.id, name:c.ad})) : [];
+    .filter(c => c.tur === 'musteri').map(c => ({id:c.id, name:c.ad, phone:c.tel})) : [];
   frame.contentWindow?.postMessage({type:'pexura-products', products, customers}, location.origin);
 }
 document.getElementById('calculatorFrame').addEventListener('load', sendCalculatorProducts);
